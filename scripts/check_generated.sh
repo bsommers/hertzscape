@@ -36,6 +36,17 @@ check "frame fixtures" tests/fixtures/frames "$OUT/frames" \
 # --- OTHER GENERATORS: append below this line ---
 # Pattern: run the generator into "$OUT/<name>", then
 #   check <label> <checked-in path> "$OUT/<name>" "<command that regenerates it in place>"
+# --- sa-shaders: WGSL -> GLSL ES 3.00, palettes.json, theme.json for the web viewer (T3, R-03) ---
+SHADER_OUT="$(mktemp -d "$CARGO_TARGET_DIR/shadergen-check.XXXXXX")" || exit 2
+if cargo run -q -p sa-shaders --bin shadergen -- --out "$SHADER_OUT/gen"; then
+  # README.md is hand-written documentation, not generator output.
+  [[ -f web/src/gen/README.md ]] && cp web/src/gen/README.md "$SHADER_OUT/gen/README.md"
+  check "web shaders" web/src/gen "$SHADER_OUT/gen" "cargo run -p sa-shaders --bin shadergen"
+else
+  rm -rf "$SHADER_OUT"; exit 2
+fi
+rm -rf "$SHADER_OUT"
+
 # --- end of generators ---
 
 exit $FAIL

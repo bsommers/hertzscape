@@ -1,0 +1,15 @@
+[package]
+name = "sa-shaders"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "GRIDLINE single source of truth for GPU visuals: WGSL shaders, theme, palettes, GLSL generation"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+naga = { version = "30", features = ["wgsl-in", "glsl-out"] }
+
+[[bin]]
+name = "shadergen"
+path = "src/bin/shadergen.rs"

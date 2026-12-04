@@ -18,7 +18,7 @@ import { TopBar } from "./TopBar";
 
 declare global {
   interface Window {
-    __hertzscape?: { frames: () => number; streams: () => number; lastSnapshot: string | null; heroView: () => string; zoom: () => number; paused: () => boolean; bins: () => number };
+    __hertzscape?: { frames: () => number; streams: () => number; lastSnapshot: string | null; heroView: () => string; zoom: () => number; paused: () => boolean; bins: () => number; sourceKind: () => string; sourceState: () => string };
   }
 }
 
@@ -147,8 +147,14 @@ export function App() {
       zoom: () => store.zoom,
       paused: () => store.paused,
       bins: () => store.primary()?.bins ?? 0,
+      sourceKind: () => kindRef.current,
+      sourceState: () => stateRef.current,
     };
   }, [store]);
+  const kindRef = useRef(hs.kind);
+  kindRef.current = hs.kind;
+  const stateRef = useRef(hs.status.state);
+  stateRef.current = hs.status.state;
   const heroRef = useRef(hero);
   heroRef.current = hero;
 

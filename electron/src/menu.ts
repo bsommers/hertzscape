@@ -10,7 +10,8 @@ export interface MenuHandlers {
   send(action: MenuAction): void;
 }
 
-const VIEW_LABELS = ["Mesh 3D", "Waterfall", "Strip", "Scope", "Constellation", "Tunnel", "Peak Table"];
+// Must match web/src/plugins/index.ts NEON_PLUGINS order (keys 1-7 select VIEW_ORDER[0..6]).
+const VIEW_LABELS = ["Mesh 3D", "Waterfall", "Strip", "Spectrum", "Scope", "Constellation", "Tunnel"];
 
 export function buildMenu(h: MenuHandlers): Menu {
   const isMac = process.platform === "darwin";

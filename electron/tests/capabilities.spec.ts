@@ -71,6 +71,16 @@ test.afterAll(async () => {
   await app?.close();
 });
 
+// Runs first (before any test switches to the demo). Electron loads the viewer with ?server=<sidecar ws>;
+// the viewer must still take the token from the preload bridge, or the sidecar answers `unauthorized` (1008).
+// cap:open-source
+test("electron_viewer_attaches_to_sidecar_with_bridge_token", async () => {
+  await expect.poll(() => hz<string>(page, "sourceKind"), { timeout: 20_000 }).toBe("server");
+  await expect.poll(() => hz<string>(page, "sourceState"), { timeout: 20_000 }).toBe("running");
+  await page.waitForTimeout(1000); // an auth failure would flip this to "error" after hello
+  expect(await hz<string>(page, "sourceState")).toBe("running");
+});
+
 /** Restarts the viewer's in-app demo source (WASM DSP inside the Electron renderer). */
 async function demo(): Promise<void> {
   await page.getByRole("button", { name: "Demo" }).click();
@@ -136,11 +146,11 @@ test("x01_electron_panel_configures_fft_window_avg", async () => {
 test("x01_electron_view_menu_switches_hero_view", async () => {
   await demo();
   const first = await hz<string>(page, "heroView");
-  await clickMenu(app, "2  Waterfall");
-  await expect.poll(() => hz<string>(page, "heroView")).not.toBe(first);
-  const second = await hz<string>(page, "heroView");
-  await clickMenu(app, "6  Tunnel");
-  await expect.poll(() => hz<string>(page, "heroView")).not.toBe(second);
+  // Each label selects the view it names (menu order must match the viewer's VIEW_ORDER).
+  for (const [item, id] of [["2  Waterfall", "waterfall"], ["4  Spectrum", "spectrum2d"], ["6  Constellation", "constellation"], ["7  Tunnel", "tunnel"]]) {
+    await clickMenu(app, item);
+    await expect.poll(() => hz<string>(page, "heroView"), { message: item }).toBe(id);
+  }
   await clickMenu(app, "1  Mesh 3D");
   await expect.poll(() => hz<string>(page, "heroView")).toBe(first);
 });

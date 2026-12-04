@@ -78,8 +78,9 @@ export function useHertzscapeStream(params: UrlParams, ask: AskParams): Hertzsca
   useEffect(() => {
     let cancelled = false;
     const bridge = getBridge();
-    if (bridge && !params.server && !params.deterministic) {
-      // Electron: attach to the sidecar; the token travels only in `hello`, never in the URL.
+    if (bridge && !params.deterministic) {
+      // Electron: attach to the sidecar with the bridge's token (only ever sent in `hello`, never in the URL).
+      // The bridge wins over ?server=: Electron's page URL carries ?server= but no token.
       bridge
         .getConnection()
         .then((c) => !cancelled && launch("server", () => startServer(opts(), c.wsUrl, c.token, params.source)))

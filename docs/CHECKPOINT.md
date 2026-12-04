@@ -19,7 +19,8 @@
 | T13 f64 precision (wire v1.1, TLV 4) | done, merged e90f663 | SpectrumFrame #[non_exhaustive] + builder; PR-01 err 0.122 Hz; 248 Rust + 121 web tests |
 | T14 zoom FFT | **running** (isolated worktree) | also fixes Iced/GPUI fmt_hz sub-Hz; merge after review |
 | TR1 gantt-swarm-tracker port | done | PR bsommers/gantt-swarm-tracker#1 merged 0b483c3; :4797 now served from the worktree; song in out/songs |
-| X01 surface coverage tags | **running** (main tree) | make check_surfaces.py exit 0 honestly; then make smoke-surfaces strict in verify.sh |
+| X01 surface coverage tags | done, committed | 7526aec: 47/58 pairs covered. Electron viewer auth bug + menu labels fixed 4e195a6 |
+| GAPS (next, after T14 merges) | pending | 11 claimed-but-missing pairs: list-sources (Web, Rust client, Electron), pipeline-d2 (Web, Electron), record (REST/WS `POST /api/record`, Web, Rust client, Electron), CLI multi-mesh (`--view mesh3d:stream=N`), CLI transport (`--start/--end`). Then make smoke-surfaces strict (HERTZSCAPE_STRICT_SURFACES) |
 | TR2 build/swarm/meta-dev tracker ports | done | build-tracker pushed to main fcd671f; swarm-tracker PR #1 merged 55da81a; meta-dev-trackers PR #1 merged 2ba823c |
 
 The orchestrator verifies each agent's report itself (tests on the build host, or locally for GPU/browser), then commits. Agents never commit.

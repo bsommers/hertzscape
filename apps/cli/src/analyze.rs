@@ -54,8 +54,8 @@ struct StreamOut {
     f_step_hz: f64,
     peak_hz: f64,
     peak_db: f32,
-    /// Analyzer peak list from the last Peaks frame: [hz, db] pairs.
-    peaks: Vec<[f32; 2]>,
+    /// Analyzer peak list from the last Peaks frame: [hz, db] pairs (hz exact f64 via TLV 4).
+    peaks: Vec<(f64, f32)>,
     last_db: Vec<f32>,
     max_hold_db: Vec<f32>,
 }
@@ -193,8 +193,9 @@ pub fn run(a: AnalyzeArgs) -> Result<(), CliError> {
                     s.last_db = f.data;
                 }
                 FrameKind::Peaks => {
-                    s.peaks = (0..f.data.len() / 2)
-                        .map(|i| [f.data[2 * i], f.data[2 * i + 1]])
+                    // Exact f64 frequency (TLV 4 / `peak_hz_f64`) when the frame has it.
+                    s.peaks = (0..f.peak_count())
+                        .filter_map(|i| Some((f.peak_hz(i)?, f.data[2 * i + 1])))
                         .collect();
                 }
                 _ => {}

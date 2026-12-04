@@ -12,19 +12,13 @@ const KINDS: [FrameKind; 5] = [
 ];
 
 fn frame(kind: FrameKind) -> SpectrumFrame {
-    SpectrumFrame {
-        seq: (1 << 40) + 7,
-        t_ns: 1_234_567_890_123,
-        stream_id: 3,
-        kind,
-        f_start_hz: -1.2e6,
-        f_step_hz: 586.0,
-        data: vec![-160.0, -3.5, 0.0, 12.25, f32::MIN_POSITIVE],
-        complex_source: true,
-        fftshifted: true,
-        band_edges_hz: None,
-        overload: false,
-    }
+    SpectrumFrame::new(kind, vec![-160.0, -3.5, 0.0, 12.25, f32::MIN_POSITIVE])
+        .with_seq((1 << 40) + 7)
+        .with_t_ns(1_234_567_890_123)
+        .with_stream_id(3)
+        .with_freq(-1.2e6, 586.0)
+        .with_complex_source(true)
+        .with_fftshifted(true)
 }
 
 /// Bitwise frame equality (NaN-safe).
@@ -68,7 +62,7 @@ fn p01_roundtrip_header_layout() {
     let f = frame(FrameKind::PowerDb);
     let b = encode(&f);
     assert_eq!(b[4], 1); // major
-    assert_eq!(b[5], 0); // minor
+    assert_eq!(b[5], 1); // minor (v1.1 since T13)
     assert_eq!(b[6], 1); // kind
     assert_eq!(b[7], 0b011); // complex + fftshifted, no TLVs
     assert_eq!(u16::from_le_bytes([b[8], b[9]]), 3);
@@ -122,21 +116,17 @@ fn arb_frame() -> impl Strategy<Value = SpectrumFrame> {
         any::<(bool, bool, bool)>(),
         prop::option::of(prop::collection::vec(any::<f64>(), 0..40)),
     )
-        .prop_map(
-            |(seq, t_ns, sid, k, fs, st, data, (c, s, o), edges)| SpectrumFrame {
-                seq,
-                t_ns,
-                stream_id: sid,
-                kind: KINDS[k],
-                f_start_hz: fs,
-                f_step_hz: st,
-                data,
-                complex_source: c,
-                fftshifted: s,
-                band_edges_hz: edges,
-                overload: o,
-            },
-        )
+        .prop_map(|(seq, t_ns, sid, k, fs, st, data, (c, s, o), edges)| {
+            SpectrumFrame::new(KINDS[k], data)
+                .with_seq(seq)
+                .with_t_ns(t_ns)
+                .with_stream_id(sid)
+                .with_freq(fs, st)
+                .with_complex_source(c)
+                .with_fftshifted(s)
+                .with_band_edges(edges)
+                .with_overload(o)
+        })
 }
 
 proptest! {

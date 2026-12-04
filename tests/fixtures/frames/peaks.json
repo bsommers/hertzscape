@@ -17,8 +17,10 @@
   "kind": "peaks",
   "kind_u8": 3,
   "overload": false,
+  "peak_hz_f64": null,
   "seq": "1099511627779",
   "stats_json": null,
   "stream_id": 2,
-  "t_ns": "1234567890126"
+  "t_ns": "1234567890126",
+  "ver_minor": 1
 }

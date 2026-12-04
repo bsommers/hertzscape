@@ -49,19 +49,12 @@ fn decode_measured(b: &[u8]) -> (Result<sa_proto::Decoded, DecodeError>, usize) 
 }
 
 fn good() -> Vec<u8> {
-    encode(&SpectrumFrame {
-        seq: 1,
-        t_ns: 2,
-        stream_id: 0,
-        kind: FrameKind::PowerDb,
-        f_start_hz: 0.0,
-        f_step_hz: 1.0,
-        data: vec![1.0, 2.0, 3.0],
-        complex_source: false,
-        fftshifted: false,
-        band_edges_hz: None,
-        overload: false,
-    })
+    encode(
+        &SpectrumFrame::new(FrameKind::PowerDb, vec![1.0, 2.0, 3.0])
+            .with_seq(1)
+            .with_t_ns(2)
+            .with_freq(0.0, 1.0),
+    )
 }
 
 fn set_n(b: &mut [u8], n: u32) {
@@ -136,19 +129,7 @@ fn p02_bins_cap_boundary() {
 #[test]
 fn p02_max_frame_decodes() {
     let max_n = (MAX_WS_MESSAGE - 48) / 4;
-    let mut f = SpectrumFrame {
-        seq: 0,
-        t_ns: 0,
-        stream_id: 0,
-        kind: FrameKind::PowerDb,
-        f_start_hz: 0.0,
-        f_step_hz: 1.0,
-        data: vec![0.5; max_n],
-        complex_source: false,
-        fftshifted: false,
-        band_edges_hz: None,
-        overload: false,
-    };
+    let mut f = SpectrumFrame::new(FrameKind::PowerDb, vec![0.5; max_n]).with_freq(0.0, 1.0);
     let b = encode(&f);
     assert_eq!(b.len(), MAX_WS_MESSAGE);
     let (r, peak) = decode_measured(&b);

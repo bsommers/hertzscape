@@ -324,11 +324,10 @@ impl Model {
                     .push(f.data.iter().map(|v| sanitize(*v)).collect());
             }
             FrameKind::Peaks => {
-                let mut p: Vec<(f64, f32)> = f
-                    .data
-                    .chunks_exact(2)
-                    .filter(|c| c[0].is_finite() && c[1].is_finite())
-                    .map(|c| (c[0] as f64, c[1]))
+                // `peak_hz` prefers the exact f64 TLV 4 (wire v1.1) over the f32 copy in `data`.
+                let mut p: Vec<(f64, f32)> = (0..f.peak_count())
+                    .filter_map(|i| Some((f.peak_hz(i)?, f.data[2 * i + 1])))
+                    .filter(|(hz, db)| hz.is_finite() && db.is_finite())
                     .collect();
                 p.sort_by(|a, b| b.1.total_cmp(&a.1));
                 p.truncate(MAX_PEAK_LABELS);
@@ -515,19 +514,9 @@ mod tests {
     use super::*;
 
     fn frame(kind: FrameKind, seq: u64, data: Vec<f32>) -> SpectrumFrame {
-        SpectrumFrame {
-            seq,
-            t_ns: 0,
-            stream_id: 0,
-            kind,
-            f_start_hz: 0.0,
-            f_step_hz: 10.0,
-            data,
-            complex_source: false,
-            fftshifted: false,
-            band_edges_hz: None,
-            overload: false,
-        }
+        SpectrumFrame::new(kind, data)
+            .with_seq(seq)
+            .with_freq(0.0, 10.0)
     }
 
     #[test]
@@ -591,6 +580,28 @@ mod tests {
         assert_eq!(m.peaks, vec![(200.0, -10.0), (100.0, -40.0)]);
         m.reset();
         assert!(m.spectrum.is_none() && m.bands.is_empty() && m.peaks.is_empty());
+    }
+
+    #[test]
+    fn pr03_peak_readout_prefers_tlv4_f64() {
+        let mut m = Model::new("tron-ice");
+        let now = Instant::now();
+        let exact = [100_000_001.5, 433_920_000.25];
+        let data = vec![exact[0] as f32, -10.0, exact[1] as f32, -20.0];
+        m.ingest(
+            &frame(FrameKind::Peaks, 0, data.clone()).with_peak_hz_f64(Some(exact.to_vec())),
+            now,
+        );
+        assert_eq!(m.peaks, vec![(exact[0], -10.0), (exact[1], -20.0)]);
+        // v1.0 frame (no TLV 4): falls back to the f32 hz in `data`.
+        m.ingest(&frame(FrameKind::Peaks, 1, data), now);
+        assert_eq!(
+            m.peaks,
+            vec![
+                (f64::from(exact[0] as f32), -10.0),
+                (f64::from(exact[1] as f32), -20.0)
+            ]
+        );
     }
 
     #[test]

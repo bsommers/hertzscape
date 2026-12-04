@@ -14,6 +14,6 @@ pub use control::{
 };
 pub use frame::{
     DecodeError, Decoded, EncodeError, FLAG_COMPLEX, FLAG_FFTSHIFTED, FLAG_TLVS, HEADER_LEN, MAGIC,
-    MAX_STATS_JSON, TLV_BAND_EDGES, TLV_OVERLOAD, TLV_STATS, VER_MAJOR, VER_MINOR, decode,
-    decode_ext, encode, encode_with_stats, try_encode,
+    MAX_STATS_JSON, TLV_BAND_EDGES, TLV_OVERLOAD, TLV_PEAK_HZ_F64, TLV_STATS, VER_MAJOR, VER_MINOR,
+    decode, decode_ext, encode, encode_with_stats, try_encode,
 };

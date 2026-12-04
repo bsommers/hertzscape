@@ -35,19 +35,10 @@ pub fn scene(views: Vec<(ViewSpec, Rect)>) -> Scene {
 }
 
 pub fn power_frame(seq: u64, data: Vec<f32>) -> SpectrumFrame {
-    SpectrumFrame {
-        seq,
-        t_ns: seq * 16_666_667,
-        stream_id: 0,
-        kind: FrameKind::PowerDb,
-        f_start_hz: 0.0,
-        f_step_hz: 1.0,
-        data,
-        complex_source: false,
-        fftshifted: false,
-        band_edges_hz: None,
-        overload: false,
-    }
+    SpectrumFrame::new(FrameKind::PowerDb, data)
+        .with_seq(seq)
+        .with_t_ns(seq * 16_666_667)
+        .with_freq(0.0, 1.0)
 }
 
 pub fn golden_dir() -> PathBuf {

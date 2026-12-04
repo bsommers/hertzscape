@@ -75,8 +75,10 @@
   "kind": "power_db",
   "kind_u8": 1,
   "overload": false,
+  "peak_hz_f64": null,
   "seq": "1099511627777",
   "stats_json": null,
   "stream_id": 0,
-  "t_ns": "1234567890124"
+  "t_ns": "1234567890124",
+  "ver_minor": 1
 }

@@ -236,7 +236,13 @@ impl FrameKind {
     }
 }
 
+/// One analyzer output frame (one GLF1 message on the wire).
+///
+/// `#[non_exhaustive]`: construct with [`SpectrumFrame::new`] plus the `with_*` builder methods,
+/// so adding a field (as wire v1.1 did with `peak_hz_f64`) does not break callers. Fields stay
+/// public for reading and in-place mutation.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct SpectrumFrame {
     pub seq: u64,
     pub t_ns: u64,
@@ -253,6 +259,102 @@ pub struct SpectrumFrame {
     /// BandsDb with non-uniform edges (TLV 1 on the wire).
     pub band_edges_hz: Option<Vec<f64>>,
     pub overload: bool,
+    /// Peaks only (wire v1.1, TLV 4): exact f64 peak frequencies, one per `[hz, db]` pair in
+    /// `data`, same order. `data` keeps the f32 copies so v1.0 consumers still work.
+    pub peak_hz_f64: Option<Vec<f64>>,
+}
+
+impl SpectrumFrame {
+    /// A frame of `kind` carrying `data`; every other field is zero / false / `None`.
+    pub fn new(kind: FrameKind, data: Vec<f32>) -> Self {
+        Self {
+            seq: 0,
+            t_ns: 0,
+            stream_id: 0,
+            kind,
+            f_start_hz: 0.0,
+            f_step_hz: 0.0,
+            data,
+            complex_source: false,
+            fftshifted: false,
+            band_edges_hz: None,
+            overload: false,
+            peak_hz_f64: None,
+        }
+    }
+    #[must_use]
+    pub fn with_seq(mut self, seq: u64) -> Self {
+        self.seq = seq;
+        self
+    }
+    #[must_use]
+    pub fn with_t_ns(mut self, t_ns: u64) -> Self {
+        self.t_ns = t_ns;
+        self
+    }
+    #[must_use]
+    pub fn with_stream_id(mut self, stream_id: u16) -> Self {
+        self.stream_id = stream_id;
+        self
+    }
+    #[must_use]
+    pub fn with_kind(mut self, kind: FrameKind) -> Self {
+        self.kind = kind;
+        self
+    }
+    /// Sets `f_start_hz` and `f_step_hz`.
+    #[must_use]
+    pub fn with_freq(mut self, f_start_hz: f64, f_step_hz: f64) -> Self {
+        self.f_start_hz = f_start_hz;
+        self.f_step_hz = f_step_hz;
+        self
+    }
+    #[must_use]
+    pub fn with_data(mut self, data: Vec<f32>) -> Self {
+        self.data = data;
+        self
+    }
+    #[must_use]
+    pub fn with_complex_source(mut self, complex_source: bool) -> Self {
+        self.complex_source = complex_source;
+        self
+    }
+    #[must_use]
+    pub fn with_fftshifted(mut self, fftshifted: bool) -> Self {
+        self.fftshifted = fftshifted;
+        self
+    }
+    #[must_use]
+    pub fn with_band_edges(mut self, band_edges_hz: Option<Vec<f64>>) -> Self {
+        self.band_edges_hz = band_edges_hz;
+        self
+    }
+    #[must_use]
+    pub fn with_overload(mut self, overload: bool) -> Self {
+        self.overload = overload;
+        self
+    }
+    /// Exact peak frequencies (Peaks frames; TLV 4). One entry per `[hz, db]` pair in `data`.
+    #[must_use]
+    pub fn with_peak_hz_f64(mut self, peak_hz_f64: Option<Vec<f64>>) -> Self {
+        self.peak_hz_f64 = peak_hz_f64;
+        self
+    }
+    /// Number of `[hz, db]` pairs (Peaks frames).
+    pub fn peak_count(&self) -> usize {
+        self.data.len() / 2
+    }
+    /// Frequency of peak `i`: the exact f64 from TLV 4 when present and consistent, else the
+    /// f32 value in `data` widened to f64 (v1.0 frames). `None` if `i` is out of range.
+    pub fn peak_hz(&self, i: usize) -> Option<f64> {
+        if i >= self.peak_count() {
+            return None;
+        }
+        match &self.peak_hz_f64 {
+            Some(v) if v.len() == self.peak_count() => Some(v[i]),
+            _ => Some(f64::from(self.data[2 * i])),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

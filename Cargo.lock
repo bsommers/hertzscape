@@ -6035,6 +6035,7 @@ dependencies = [
  "proptest",
  "rustfft",
  "sa-core",
+ "sa-proto",
 ]
 
 [[package]]

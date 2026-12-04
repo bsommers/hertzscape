@@ -20,19 +20,11 @@ fn frame(stream_id: u16, seq: u64) -> SpectrumFrame {
                         .powi(8)
         })
         .collect();
-    SpectrumFrame {
-        seq,
-        t_ns: seq * 16_666_667,
-        stream_id,
-        kind: FrameKind::PowerDb,
-        f_start_hz: 0.0,
-        f_step_hz: 1.0,
-        data,
-        complex_source: false,
-        fftshifted: false,
-        band_edges_hz: None,
-        overload: false,
-    }
+    SpectrumFrame::new(FrameKind::PowerDb, data)
+        .with_seq(seq)
+        .with_t_ns(seq * 16_666_667)
+        .with_stream_id(stream_id)
+        .with_freq(0.0, 1.0)
 }
 
 fn setup() -> Renderer {

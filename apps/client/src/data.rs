@@ -507,19 +507,10 @@ mod tests {
     use tokio_tungstenite::tungstenite::Message as Ws;
 
     fn power(seq: u64) -> SpectrumFrame {
-        SpectrumFrame {
-            seq,
-            t_ns: seq * 1000,
-            stream_id: 0,
-            kind: FrameKind::PowerDb,
-            f_start_hz: 0.0,
-            f_step_hz: 12.5,
-            data: vec![-40.0, -3.0, -80.0],
-            complex_source: false,
-            fftshifted: false,
-            band_edges_hz: None,
-            overload: false,
-        }
+        SpectrumFrame::new(FrameKind::PowerDb, vec![-40.0, -3.0, -80.0])
+            .with_seq(seq)
+            .with_t_ns(seq * 1000)
+            .with_freq(0.0, 12.5)
     }
 
     async fn next_client_msg(

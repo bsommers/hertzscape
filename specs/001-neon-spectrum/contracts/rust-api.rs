@@ -100,6 +100,13 @@ impl Analyzer {
 #[derive(Clone, Debug, Default, serde::Serialize, schemars::JsonSchema)]
 pub struct AnalyzerStats { pub frames_out: u64, pub sanitized_samples: u64, pub dropped_blocks: u64 }
 
+/// FFT implementation (runtime). Auto = rustfft SIMD detection; Scalar = portable path wasm32 runs.
+pub enum FftBackend { Auto, Scalar }
+impl Analyzer {
+    pub fn set_fft_backend(&mut self, b: FftBackend) { unimplemented!() } // re-plans, keeps buffers
+    pub fn fft_backend(&self) -> FftBackend { unimplemented!() }
+}
+
 /// Display decimation: max-hold per output bin (never mean).
 pub fn decimate_max(db: &[f32], out_bins: usize) -> Vec<f32> { unimplemented!() }
 

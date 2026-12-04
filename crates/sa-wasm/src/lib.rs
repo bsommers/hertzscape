@@ -74,7 +74,10 @@ impl AnalyzerCore {
             seekable: false,
             duration_s: None,
         };
-        let analyzer = Analyzer::new(cfg, &info).map_err(|e| format!("invalid config: {e}"))?;
+        let mut analyzer = Analyzer::new(cfg, &info).map_err(|e| format!("invalid config: {e}"))?;
+        // wasm32 always runs rustfft's scalar path; force it natively too so the native
+        // reference used for D-11 parity fixtures matches the browser build.
+        analyzer.set_fft_backend(sa_dsp::FftBackend::Scalar);
         Ok(Self {
             analyzer,
             sample_rate,
@@ -289,6 +292,7 @@ mod tests {
             duration_s: None,
         };
         let mut native = Analyzer::new(cfg, &info).unwrap();
+        native.set_fft_backend(sa_dsp::FftBackend::Scalar);
         let expect = native.push(&Block {
             seq: 0,
             t0_ns: 5,

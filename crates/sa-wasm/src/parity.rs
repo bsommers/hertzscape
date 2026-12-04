@@ -4,9 +4,9 @@
 //!
 //! The signal recipe must stay identical to `genSignal` in `web/tests/parity.test.ts`:
 //! every value is computed in f64 (tone sum in listed order, then noise) and cast to f32 once.
-//! Native rustfft uses SIMD (AVX/NEON) while the wasm32 build runs the scalar FFT, so results
-//! differ by FFT rounding (~1e-7 of the strongest bin). A noise floor ~35 dB below the tones keeps
-//! every bin within ~75 dB of the frame peak, which holds that difference under 1e-3 dB.
+//! [`AnalyzerCore`] forces `FftBackend::Scalar`, the same rustfft path wasm32 runs, so native and
+//! browser output agree across the whole dynamic range, including bins 100+ dB below the peak.
+//! (Before the scalar backend, SIMD-vs-scalar rounding gave up to 4e-2 dB on deep bins.)
 
 use crate::{AnalyzerCore, split_length_prefixed};
 use serde::{Deserialize, Serialize};
@@ -83,7 +83,7 @@ pub fn cases() -> Vec<ParityCase> {
             channels: 1,
             complex: false,
             tones: vec![vec![t(1234.5, 0.5)]],
-            noise_amp: 0.2,
+            noise_amp: 1e-4,
             seed: 0x1234_5678,
             samples: 6000,
             chunk: 700,
@@ -96,7 +96,7 @@ pub fn cases() -> Vec<ParityCase> {
             channels: 2,
             complex: false,
             tones: vec![vec![t(1000.0, 0.3), t(1100.7, 0.03)], vec![t(5000.3, 0.8)]],
-            noise_amp: 0.2,
+            noise_amp: 1e-4,
             seed: 0xdead_beef,
             samples: 8192,
             chunk: 1024,
@@ -114,7 +114,7 @@ pub fn cases() -> Vec<ParityCase> {
             channels: 1,
             complex: true,
             tones: vec![vec![t(12_345.6, 0.6), t(-40_000.2, 0.05)]],
-            noise_amp: 0.2,
+            noise_amp: 1e-4,
             seed: 0x0bad_f00d,
             samples: 8192,
             chunk: 2000,
@@ -271,24 +271,25 @@ mod tests {
     }
 
     #[test]
-    fn d11_frames_stay_well_conditioned() {
-        // FFT rounding error scales with the strongest bin, so the SIMD-vs-scalar difference of
-        // a bin grows as it sits further below the frame peak. Measured (x86_64 AVX vs wasm32):
-        // noise_amp 1e-3 (bins 100+ dB down) gave max diffs of ~4e-2 dB; noise_amp 0.2 (every
-        // bin within ~75 dB, the low end being deep noise nulls) gives ~2.6e-4 dB.
+    fn d11_cases_cover_deep_bins() {
+        // Parity must hold far below the peak, not only near it: every case has frames that
+        // span more than 80 dB, so the 1e-3 dB tolerance is exercised on deep bins.
         for c in cases() {
             let fx = run_case(&c).unwrap();
-            for f in &fx.frames {
-                let max = f.data.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-                let min = f.data.iter().copied().fold(f32::INFINITY, f32::min);
-                assert!(
-                    max - min < 80.0,
-                    "{} seq {}: range {} dB",
-                    c.name,
-                    f.seq,
+            let widest = fx
+                .frames
+                .iter()
+                .map(|f| {
+                    let max = f.data.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                    let min = f.data.iter().copied().fold(f32::INFINITY, f32::min);
                     max - min
-                );
-            }
+                })
+                .fold(0.0f32, f32::max);
+            assert!(
+                widest > 80.0,
+                "{}: widest frame range only {widest} dB",
+                c.name
+            );
         }
     }
 }

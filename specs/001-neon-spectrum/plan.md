@@ -230,3 +230,15 @@ Resolution has two separate limits, with one task each:
 
 Optional later (no task yet): f64 `data` frame kind for scientific export (CLI `analyze --json --f64`) if a user needs
 dB beyond f32 (~1e-7 relative). The display path never needs it.
+
+### Follow-up from T6 (D-11 parity): RESOLVED 2026-12-03 via `sa_dsp::FftBackend::Scalar`
+Native sa-dsp uses rustfft SIMD (AVX) and wasm uses the scalar path. Bins 60+ dB below the peak differ by up to 0.04 dB
+at low noise, so the parity fixtures were given noise_amp 0.2 to keep every bin within ~75 dB of the peak.
+That narrows D-11. T12 adds D-11b: tolerance that grows with depth below the peak (≤1e-3 dB within 40 dB,
+≤0.05 dB to 80 dB, unchecked below db_floor+20) on a low-noise signal, or a `scalar` feature on sa-dsp to force parity.
+
+Resolution: sa-dsp has a runtime `FftBackend { Auto, Scalar }` (`Analyzer::set_fft_backend`, kept across reconfigure).
+It is a runtime switch, not a cargo feature, so workspace feature unification cannot silently re-enable SIMD.
+sa-wasm forces Scalar, so the native fixtures are generated on the same rustfft path the browser runs. Fixtures now use
+noise_amp 1e-4 (frames span 137–141 dB). Measured max |diff| is 1.9e-5 dB (tolerance 1e-3), and `d11_cases_cover_deep_bins`
+keeps the cases deep (> 80 dB). The servers and native apps keep `Auto` (SIMD) for speed.

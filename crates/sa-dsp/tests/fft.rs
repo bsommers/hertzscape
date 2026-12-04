@@ -316,3 +316,54 @@ fn hostile_blocks_never_panic() {
         let _ = a.push(b);
     }
 }
+
+#[test]
+fn d11_scalar_backend_matches_auto_and_survives_reconfigure() {
+    use sa_core::{AnalyzerConfig, Averaging, Block, FrameKind, Samples, SourceInfo, SourceKind};
+    use sa_dsp::{Analyzer, FftBackend};
+    let info = SourceInfo {
+        id: "t".into(),
+        kind: SourceKind::Generator,
+        sample_rate: 48_000.0,
+        center_hz: 0.0,
+        channels: 1,
+        complex: false,
+        seekable: false,
+        duration_s: None,
+    };
+    let cfg = AnalyzerConfig {
+        fft_size: 2048,
+        averaging: Averaging::None,
+        emit_time: false,
+        peaks: 0,
+        ..Default::default()
+    };
+    let data: Vec<f32> = (0..8192)
+        .map(|n| (2.0 * std::f32::consts::PI * 1000.0 * n as f32 / 48_000.0).sin() * 0.5)
+        .collect();
+    let block = Block {
+        seq: 0,
+        t0_ns: 0,
+        sample_rate: 48_000.0,
+        center_hz: 0.0,
+        samples: Samples::Real { channels: 1, data },
+    };
+    let run = |backend: FftBackend| {
+        let mut a = Analyzer::new(cfg.clone(), &info).unwrap();
+        a.set_fft_backend(backend);
+        a.reconfigure(cfg.clone()).unwrap();
+        assert_eq!(a.fft_backend(), backend, "backend must survive reconfigure");
+        a.push(&block)
+            .into_iter()
+            .find(|f| f.kind == FrameKind::PowerDb)
+            .unwrap()
+            .data
+    };
+    let (auto, scalar) = (run(FftBackend::Auto), run(FftBackend::Scalar));
+    let peak = auto.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    for (a, s) in auto.iter().zip(&scalar) {
+        if *a > peak - 40.0 {
+            assert!((a - s).abs() < 1e-3, "near-peak bins differ: {a} vs {s}");
+        }
+    }
+}

@@ -5,7 +5,7 @@
 //! averaging, bands, peaks, and optional time / IQ frames. It never panics on hostile input.
 
 use num_complex::Complex32;
-use rustfft::{Fft, FftPlanner};
+use rustfft::{Fft, FftPlanner, FftPlannerScalar};
 use sa_core::{
     AnalyzerConfig, AnalyzerStats, Averaging, BandSpec, Block, ConfigError, FrameKind, Samples,
     SourceInfo, SpectrumFrame, Window,
@@ -119,9 +119,20 @@ struct BandPlan {
     edges: Option<Vec<f64>>,
 }
 
+/// FFT implementation choice. `Auto` lets rustfft pick SIMD (AVX/SSE/NEON) at runtime;
+/// `Scalar` forces the portable path, which is what wasm32 always runs. Use `Scalar` natively
+/// when results must match the browser build bit-for-bit-ish (D-11 parity).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FftBackend {
+    #[default]
+    Auto,
+    Scalar,
+}
+
 /// Streaming spectrum analyzer. One stream per real channel, or one stream for complex IQ.
 pub struct Analyzer {
     cfg: AnalyzerConfig,
+    backend: FftBackend,
     info_rate: f64,
     info_center: f64,
     fft: Arc<dyn Fft<f32>>,
@@ -161,7 +172,8 @@ impl Analyzer {
             cfg,
             info_rate,
             info_center,
-            fft: FftPlanner::new().plan_fft_forward(64),
+            backend: FftBackend::Auto,
+            fft: FftPlannerScalar::new().plan_fft_forward(64),
             window: Vec::new(),
             scale_edge: 1.0,
             scale_mid: 1.0,
@@ -184,6 +196,19 @@ impl Analyzer {
         };
         a.rebuild();
         Ok(a)
+    }
+
+    /// Selects the FFT implementation (kept across `reconfigure`). Buffered samples and
+    /// averaging state are kept; only the transform is re-planned.
+    pub fn set_fft_backend(&mut self, backend: FftBackend) {
+        if self.backend != backend {
+            self.backend = backend;
+            self.rebuild();
+        }
+    }
+
+    pub fn fft_backend(&self) -> FftBackend {
+        self.backend
     }
 
     /// Applies a new config. Buffered samples, stats and frame sequence numbers are kept;
@@ -232,7 +257,10 @@ impl Analyzer {
 
     fn rebuild(&mut self) {
         let n = self.n();
-        self.fft = FftPlanner::new().plan_fft_forward(n);
+        self.fft = match self.backend {
+            FftBackend::Auto => FftPlanner::new().plan_fft_forward(n),
+            FftBackend::Scalar => FftPlannerScalar::new().plan_fft_forward(n),
+        };
         self.window = window_coefficients(self.cfg.window, n);
         let s: f64 = self.window.iter().map(|w| *w as f64).sum();
         let s2 = if s > 0.0 { s * s } else { 1.0 };

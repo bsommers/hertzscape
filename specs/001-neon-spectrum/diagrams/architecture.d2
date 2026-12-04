@@ -1,0 +1,47 @@
+direction: right
+vars: { d2-config: { theme-id: 200 } }
+sources: Sources {
+  gen: generator
+  audio: mic / loopback
+  files: "WAV · CSV · IQ · SigMF"
+  streams: "stdin · TCP · WS"
+  sdr: "rtl_tcp · SoapySDR"
+}
+core: Rust core {
+  ingest: sa-ingest\nSource trait
+  dsp: sa-dsp\nFFT · STFT · bands · peaks · IQ
+  proto: sa-proto\nGLF1 frames + control JSON
+  render: sa-render\nwgpu + WGSL (bloom, AA wire)
+  wasm: sa-wasm
+  ingest -> dsp: Block
+  dsp -> proto: SpectrumFrame
+  dsp -> wasm: same code
+}
+server: sa-server\naxum WS/REST hub
+shared: Single sources of truth {
+  shaders: shaders/*.wgsl
+  theme: theme/tron.json
+  glsl: generated GLSL ES
+  shaders -> glsl: naga
+}
+fronts: Front-ends {
+  web: Web viewer\nReact · R3F · lumagrid
+  electron: Electron\nweb + sidecar
+  client: Rust client\nwinit + wgpu
+  gpui: GPUI app
+  cli: gridline CLI
+}
+sources -> core.ingest
+core.proto -> server
+server -> fronts.web: WS GLF1
+server -> fronts.client: WS
+server -> fronts.gpui: WS
+fronts.electron -> fronts.web: hosts
+fronts.electron -> server: spawns
+core.render -> fronts.client
+core.render -> fronts.gpui: RGBA image
+core.wasm -> fronts.web: standalone mode
+shared.glsl -> fronts.web
+shared.shaders -> core.render
+shared.theme -> fronts.web: lumagrid ThemeDefinition
+fronts.cli -> core.render: headless PNG

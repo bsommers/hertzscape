@@ -1,0 +1,15 @@
+{
+  "name": "tron",
+  "background": "#02040a",
+  "fog": { "color": "#030a18", "density": 0.035 },
+  "grid": { "floor": "#0b3d5c", "major": "#18e0ff", "minor": "#0a5f7a", "glow": 1.6 },
+  "palettes": {
+    "tron-ice":   ["#020814", "#00334d", "#0077a8", "#00d5ff", "#9ff6ff", "#ffffff"],
+    "tron-ember": ["#0a0200", "#4d0f00", "#b33000", "#ff6a00", "#ffc04d", "#fff6e0"],
+    "synthwave":  ["#0d0221", "#2a0a5e", "#7b1fa2", "#ff2fb4", "#ff9e3d", "#fff27a"]
+  },
+  "accents": { "cyan": "#18e0ff", "magenta": "#ff2fb4", "amber": "#ffb000", "lime": "#7dff4d" },
+  "bloom": { "threshold": 0.55, "intensity": 1.3, "radius": 0.6 },
+  "scanline": { "opacity": 0.06, "grain": 0.03 },
+  "text": { "primary": "#c8f6ff", "muted": "#5c8aa0", "font": "JetBrains Mono, ui-monospace, monospace" }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "gridline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "gridline"
+path = "src/main.rs"
+
+[dependencies]
+sa-core.workspace = true

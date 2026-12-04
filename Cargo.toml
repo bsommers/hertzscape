@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/cli"]
+# apps/client and apps/gpui join the workspace in T9/T11 (heavy deps; keep wave-1 builds fast)
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.85"
+
+[workspace.dependencies]
+sa-core = { path = "crates/sa-core" }
+sa-dsp = { path = "crates/sa-dsp" }
+sa-ingest = { path = "crates/sa-ingest" }
+sa-proto = { path = "crates/sa-proto" }
+sa-render = { path = "crates/sa-render" }
+sa-server = { path = "crates/sa-server" }
+num-complex = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "0.8"
+thiserror = "2"
+proptest = "1"

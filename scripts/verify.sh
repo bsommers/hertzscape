@@ -26,6 +26,8 @@ tier smoke-fmt cargo fmt --all -- --check
 tier smoke-build cargo build --workspace --quiet
 have d2 && tier smoke-d2 bash -c 'for f in docs/diagrams/*.d2; do d2 "$f" "${f%.d2}.svg" >/dev/null 2>&1 || { echo "d2 failed: $f"; exit 1; }; done'
 [[ -x scripts/check_generated.sh ]] && tier smoke-generated scripts/check_generated.sh
+# X-01: advisory until every surface's tests carry cap:<id> tags; set HERTZSCAPE_STRICT_SURFACES=1 to enforce.
+if [[ -n "${HERTZSCAPE_STRICT_SURFACES:-}" ]]; then tier smoke-surfaces python3 scripts/check_surfaces.py; else python3 scripts/check_surfaces.py 2>&1 | tail -1; fi
 # unit + security (Rust tests are tagged by test-file/module names)
 tier unit cargo test --workspace --quiet
 tier lint cargo clippy --workspace --quiet -- -D warnings
@@ -41,6 +43,7 @@ if [[ "$MODE" == full ]]; then
   tier perf cargo bench --workspace --quiet
   [[ -x scripts/stress.sh ]] && tier stress scripts/stress.sh
   [[ -x scripts/fuzz.sh ]] && tier fuzz scripts/fuzz.sh 60
+  tier stress-sdr env SOAK_SECONDS="${SOAK_SECONDS:-600}" tests/stress/sdr_soak.sh
 fi
 [[ $FAIL == 0 ]] && echo "VERIFY: PASS ($MODE)" || echo "VERIFY: FAIL ($MODE)"
 exit $FAIL

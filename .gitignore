@@ -15,3 +15,5 @@ dist/
 .tracker/token-timeline.jsonl
 .tracker/.*.tmp
 out/
+__pycache__/
+.claude/worktrees/

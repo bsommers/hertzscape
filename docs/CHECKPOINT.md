@@ -15,10 +15,11 @@
 | T8 web viewer | done, committed | 7 plugins, vitest 112, Playwright 9; Electron 13/13 against web/dist; `r` record not implemented, W-02 left for T12 |
 | T9 Iced client | done, committed | 889c649; 22 tests; C-01 0 drops |
 | T11 GPUI app | done, committed | gpui git rev e0c88ef2; G-01 59.4 fps; 42 tests |
-| T12 integration/soak/perf | **running** | W-02 live web e2e, X-01 check_surfaces.py (Iced/GPUI PENDING), T-01 soak, R-04 docs/perf.md |
-| T13 f64 precision (wire v1.1, TLV 4) | **running** (isolated worktree) | merge after review; T12 runs on main meanwhile |
-| T14 zoom FFT | pending | after T13 |
+| T12 integration/soak/perf | done, committed | 025b3c7: W-02 60 fps, T-01 0 drops, R-04 p95 1.03 ms; found rtl_tcp reconnect bug, fixed 40f95d3 (S-07) |
+| T13 f64 precision (wire v1.1, TLV 4) | done, merged e90f663 | SpectrumFrame #[non_exhaustive] + builder; PR-01 err 0.122 Hz; 248 Rust + 121 web tests |
+| T14 zoom FFT | **running** (isolated worktree) | also fixes Iced/GPUI fmt_hz sub-Hz; merge after review |
 | TR1 gantt-swarm-tracker port | done | PR bsommers/gantt-swarm-tracker#1 merged 0b483c3; :4797 now served from the worktree; song in out/songs |
+| X01 surface coverage tags | **running** (main tree) | make check_surfaces.py exit 0 honestly; then make smoke-surfaces strict in verify.sh |
 | TR2 build/swarm/meta-dev tracker ports | done | build-tracker pushed to main fcd671f; swarm-tracker PR #1 merged 55da81a; meta-dev-trackers PR #1 merged 2ba823c |
 
 The orchestrator verifies each agent's report itself (tests on the build host, or locally for GPU/browser), then commits. Agents never commit.

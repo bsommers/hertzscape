@@ -791,6 +791,13 @@ fn ingest(
     };
     let mut paused = false;
     let mut ended = false;
+    // Network sources reconnect inside `read` (with their own backoff); keep calling it after a
+    // transient error instead of stopping, and report the state only on transitions.
+    let reconnects = matches!(
+        info.kind,
+        SourceKind::RtlTcp | SourceKind::Tcp | SourceKind::WebSocket | SourceKind::Soapy
+    );
+    let mut reconnecting = false;
     loop {
         if shared.stopping() {
             return;
@@ -852,6 +859,15 @@ fn ingest(
         }
         match src.read(chunk) {
             Ok(Some(block)) => {
+                if reconnecting {
+                    reconnecting = false;
+                    let st = if paused {
+                        StreamState::Paused
+                    } else {
+                        StreamState::Running
+                    };
+                    set(st, Some(format!("{}: reconnected", entry.uri)), None);
+                }
                 if let Some(p) = &mut pacer {
                     p.wait(block.samples.frames() as u64, &shared);
                 }
@@ -872,6 +888,22 @@ fn ingest(
                     Some(format!("{}: end of stream", entry.uri)),
                     Some(an.stats()),
                 );
+            }
+            Err(e)
+                if reconnects
+                    && (matches!(e, SourceError::Disconnected | SourceError::Timeout)
+                        || (reconnecting && matches!(e, SourceError::Io(_)))) =>
+            {
+                // S-07: a dropped or stalled network source is retried, not abandoned.
+                if !reconnecting {
+                    reconnecting = true;
+                    set(
+                        StreamState::Error,
+                        Some(format!("{}: {e} (reconnecting)", entry.uri)),
+                        Some(an.stats()),
+                    );
+                }
+                std::thread::sleep(Duration::from_millis(250));
             }
             Err(e) => {
                 // S-06: report and stop this source; the server and other sources keep going.

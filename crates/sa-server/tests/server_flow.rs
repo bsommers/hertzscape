@@ -195,6 +195,56 @@ async fn s06_source_error_reported_server_stays_up() {
     assert!(frames.iter().any(|f| f.stream_id == ids[0]));
 }
 
+/// S-07: a network source that drops (Disconnected) is retried, reported as reconnecting, and
+/// resumes streaming on its own when the peer comes back (T12 found `serve` gave up for good).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn s07_network_source_reconnects_after_disconnect() {
+    let srv = start_default().await;
+    let fail = Arc::new(AtomicBool::new(false));
+    let src = FailingSource {
+        info: SourceInfo {
+            id: "fake:net".into(),
+            kind: SourceKind::RtlTcp,
+            sample_rate: 48_000.0,
+            center_hz: 0.0,
+            channels: 1,
+            complex: false,
+            seekable: false,
+            duration_s: None,
+        },
+        fail: fail.clone(),
+        seq: 0,
+        pos: 0,
+    };
+    let o = srv.hub.open_boxed("fake:net", Box::new(src)).unwrap();
+    let mut ws = connect_hello(srv.addr).await;
+    subscribe(&mut ws, o.stream_ids.clone(), None).await;
+    assert!(!collect_frames(&mut ws, Duration::from_millis(300)).await.is_empty());
+
+    fail.store(true, Ordering::SeqCst);
+    match recv_ctrl(&mut ws).await {
+        ServerMsg::Status { state, message, .. } => {
+            assert_eq!(state, StreamState::Error);
+            assert!(message.unwrap().contains("reconnecting"));
+        }
+        other => panic!("expected reconnecting status, got {other:?}"),
+    }
+    // Several retry periods pass with one status message, not one per retry.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(srv.hub.sources()[0].state, StreamState::Error);
+
+    fail.store(false, Ordering::SeqCst);
+    match recv_ctrl(&mut ws).await {
+        ServerMsg::Status { state, message, .. } => {
+            assert_eq!(state, StreamState::Running, "{message:?}");
+            assert!(message.unwrap().contains("reconnected"));
+        }
+        other => panic!("expected running status, got {other:?}"),
+    }
+    let frames = collect_frames(&mut ws, Duration::from_millis(400)).await;
+    assert!(frames.iter().any(|f| f.stream_id == o.stream_ids[0]));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn rest_mirror_endpoints() {
     let srv = start_default().await;

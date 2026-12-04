@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hertzscape · neon spectrum analyzer</title>
+  <meta name="description" content="Hertzscape is a neon, Tron-style spectrum analyzer: a Rust DSP core feeding glowing 3D meshes, waterfalls, band strips, scopes, constellations and tunnels, live from audio, files, network streams and SDR.">
+  <meta name="theme-color" content="#050811">
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+  <link rel="apple-touch-icon" href="assets/logo.png">
+  <link rel="canonical" href="https://bsommers.github.io/hertzscape/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Hertzscape">
+  <meta property="og:title" content="Hertzscape · neon spectrum analyzer">
+  <meta property="og:description" content="A Rust DSP core feeding glowing 3D meshes, waterfalls, scopes and constellations, live from audio, files, network streams and SDR. Try the in-browser demo.">
+  <meta property="og:url" content="https://bsommers.github.io/hertzscape/">
+  <meta property="og:image" content="https://bsommers.github.io/hertzscape/assets/logo.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Hertzscape logo: a neon spectrum peak over a cyan grid">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://bsommers.github.io/hertzscape/assets/logo.png">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/github-markdown-dark.css">
+  <link rel="stylesheet" href="assets/css/hljs.css">
+  <link rel="stylesheet" href="assets/css/katex.min.css">
+  <script type="module" src="assets/js/app.js"></script>
+  <script type="module" src="assets/js/md-viewer.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topnav">
+    <a class="brand" href="./" aria-label="Hertzscape home"><img src="assets/icon.svg" alt="" width="28" height="28"><span>HERTZ<b>SCAPE</b></span></a>
+    <nav aria-label="Sections">
+      <a href="#demo">Demo</a>
+      <a href="#gallery">Gallery</a>
+      <a href="#explorer">Explorer</a>
+      <a href="#quickstart">Quickstart</a>
+      <a href="#docs">Docs</a>
+      <a href="https://github.com/bsommers/hertzscape" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title" class="visually-hidden">Hertzscape</h1>
+      <img class="hero-logo" src="assets/logo.svg" alt="Hertzscape: neon spectrum analyzer" width="640" height="160">
+      <p class="tagline">Any signal, drawn as glowing Tron grids. A Rust DSP core feeds 3D mesh terrains, waterfalls, band strips, scopes, IQ constellations and tunnels, live from audio, files, network streams and SDR, on the web, native desktop and the command line.</p>
+      <p class="badges">
+        <span class="badge" id="version-badge">v<span data-bind="version">0.1.0</span></span>
+        <span class="badge">Rust + wgpu</span>
+        <span class="badge">WASM in the browser</span>
+        <a class="badge badge-link" href="https://github.com/bsommers/hertzscape/blob/main/LICENSE" rel="noopener">Apache-2.0</a>
+      </p>
+      <div class="cta">
+        <a class="btn btn-primary" id="demo-link" href="demo/?demo=1">Launch live demo</a>
+        <a class="btn" href="https://github.com/bsommers/hertzscape" rel="noopener">View on GitHub</a>
+        <a class="btn" href="?doc=README.md" data-md="README.md">Read the docs</a>
+      </div>
+      <ul class="counters" aria-label="Project at a glance">
+        <li><b data-count="capabilities">10</b><span>capabilities</span></li>
+        <li><b data-count="surfaces">7</b><span>surfaces</span></li>
+        <li><b data-count="views">7</b><span>neon views</span></li>
+        <li><b data-count="sources">10</b><span>source types</span></li>
+        <li><b data-count="cli">7</b><span>CLI commands</span></li>
+        <li><b data-count="rustTests">323</b><span>Rust tests</span></li>
+      </ul>
+      <div class="term hero-term">
+        <div class="term-bar"><span>quick start</span><button type="button" class="copy" data-copy-target="qs-hero">Copy</button></div>
+<pre id="qs-hero"><code>git clone https://github.com/bsommers/hertzscape &amp;&amp; cd hertzscape
+cargo run -p hertzscape -- analyze 'gen:multitone?f=1000&amp;fs=48000' --json out.json</code></pre>
+      </div>
+    </section>
+
+    <section id="demo" class="panel demo" aria-labelledby="demo-title">
+      <div class="demo-copy">
+        <h2 id="demo-title">Live demo, in your browser</h2>
+        <p>The full web viewer runs right here with no server and no install: the DSP core is compiled to WebAssembly and a built-in signal (a log chirp, a harmonic multitone, kick transients and a 16-QAM carrier) drives all seven views. Switch to <em>Mic</em> to analyze your own microphone, or drop a WAV file.</p>
+        <ul class="ticks">
+          <li><kbd>1</kbd>–<kbd>7</kbd> pick the hero view, <kbd>m</kbd> adds a mesh, <kbd>space</kbd> pauses</li>
+          <li><kbd>[</kbd> <kbd>]</kbd> change the FFT size, <kbd>w</kbd> cycles the window, <kbd>?</kbd> shows every key</li>
+          <li>Needs WebGL2. Nothing leaves your machine.</li>
+        </ul>
+        <a class="btn btn-primary" href="demo/?demo=1">Launch live demo</a>
+      </div>
+      <a class="demo-shot" href="demo/?demo=1" aria-label="Open the live demo">
+        <img src="assets/gallery/web-dashboard-thumb.webp" alt="The Hertzscape web viewer: 3D mesh, waterfall, band strip, spectrum, scope and constellation panels" width="720" height="405" loading="lazy">
+        <span class="play" aria-hidden="true">▶</span>
+      </a>
+    </section>
+
+    <section id="gallery" class="panel" aria-labelledby="gallery-title">
+      <h2 id="gallery-title">Gallery</h2>
+      <p class="lede">Real captures from each surface. Click any image to zoom.</p>
+      <div class="gallery">
+        <figure class="shot wide">
+          <button type="button" class="zoom" data-full="assets/gallery/showcase.webp" data-orig="assets/showcase.png" data-caption="Showcase: two neon 3D mesh terrains (tron-ice and synthwave palettes) over the floor grid, with strip, waterfall-style band lanes, a spectrum trace with peak hold and a 16-QAM constellation, rendered by the shared wgpu renderer.">
+            <img src="assets/gallery/showcase.webp" alt="Showcase render: cyan and magenta 3D spectrum meshes over a neon grid, with strip, spectrum and constellation panels" width="1600" height="900" loading="lazy">
+          </button>
+          <figcaption><b>Showcase render.</b> Two 3D mesh terrains in the tron-ice and synthwave palettes, plus strip, spectrum and constellation panes, from the shared wgpu renderer.</figcaption>
+        </figure>
+        <figure class="shot">
+          <button type="button" class="zoom" data-full="assets/gallery/web-dashboard.webp" data-orig="assets/web-dashboard.png" data-caption="Web viewer (React + react-three-fiber on lumagrid): 3D mesh hero view, waterfall, band strip, band power heatmap, spectrum with peak labels, oscilloscope, constellation and the peak table.">
+            <img src="assets/gallery/web-dashboard-thumb.webp" alt="Web viewer dashboard with mesh, waterfall, strip, spectrum, scope and constellation panels" width="720" height="405" loading="lazy">
+          </button>
+          <figcaption><b>Web viewer.</b> React + three.js on lumagrid, standalone (WASM DSP) or attached to <code>hertzscape serve</code>.</figcaption>
+        </figure>
+        <figure class="shot">
+          <button type="button" class="zoom" data-full="assets/gallery/iced-client.webp" data-orig="assets/iced-client.png" data-caption="Iced client: the native Rust viewer, drawing the shared wgpu renderer through Iced's shader widget.">
+            <img src="assets/gallery/iced-client-thumb.webp" alt="Native Iced client showing neon spectrum views" width="720" height="450" loading="lazy">
+          </button>
+          <figcaption><b>Iced client.</b> Native Rust UI; the 3D views come from the shared wgpu renderer via Iced's shader widget.</figcaption>
+        </figure>
+        <figure class="shot">
+          <button type="button" class="zoom" data-full="assets/gallery/gpui-app.webp" data-orig="assets/gpui-app.png" data-caption="GPUI app: native desktop UI built on Zed's GPUI, with the 3D drawn by the shared wgpu renderer.">
+            <img src="assets/gallery/gpui-app-thumb.webp" alt="GPUI desktop app with Hertzscape panels" width="720" height="450" loading="lazy">
+          </button>
+          <figcaption><b>GPUI app.</b> Zed's GPUI panels around the same renderer.</figcaption>
+        </figure>
+        <figure class="shot diagram">
+          <button type="button" class="zoom" data-full="diagrams/architecture.svg" data-orig="diagrams/architecture.d2" data-caption="Architecture: sources feed sa-ingest, the sa-dsp analyzer produces GLF1 frames (sa-proto), and sa-server fans them out over WebSocket + REST to the web viewer, Electron, Iced and GPUI clients; sa-render draws the native views and headless PNGs.">
+            <img src="diagrams/architecture.svg" alt="Architecture diagram: sources, ingest, DSP, wire format, server and the client surfaces" loading="lazy">
+          </button>
+          <figcaption><b>Architecture.</b> Sources → ingest → DSP → GLF1 frames → hub → every surface. Generated from <a href="diagrams/architecture.d2">architecture.d2</a>.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="explorer" class="panel" aria-labelledby="explorer-title">
+      <h2 id="explorer-title">Capability explorer</h2>
+      <p class="lede">One capability set, many front doors. Search every capability, CLI command, keyboard shortcut, view and source type, straight from the repository's contracts.</p>
+      <div class="explorer-controls">
+        <label class="search">
+          <span class="visually-hidden">Search capabilities</span>
+          <input id="ex-search" type="search" placeholder="Search: zoom, record, rtl_tcp, waterfall…" autocomplete="off">
+        </label>
+        <div class="pills" id="ex-kinds" role="group" aria-label="Filter by type">
+          <button type="button" class="pill" data-kind="all" aria-pressed="true">All</button>
+          <button type="button" class="pill" data-kind="capability" aria-pressed="false">Capabilities</button>
+          <button type="button" class="pill" data-kind="cli" aria-pressed="false">CLI</button>
+          <button type="button" class="pill" data-kind="key" aria-pressed="false">Keyboard</button>
+          <button type="button" class="pill" data-kind="view" aria-pressed="false">Views</button>
+          <button type="button" class="pill" data-kind="source" aria-pressed="false">Sources</button>
+        </div>
+        <div class="pills pills-surface" id="ex-surfaces" role="group" aria-label="Filter capabilities by surface"></div>
+      </div>
+      <p class="ex-count" id="ex-count" aria-live="polite"></p>
+      <div class="ex-grid" id="ex-results"></div>
+      <details class="matrix-wrap">
+        <summary>Full capability × surface matrix</summary>
+        <div class="table-scroll"><table class="matrix" id="ex-matrix"></table></div>
+        <p class="note">Source: <a href="?doc=specs%2F001-neon-spectrum%2Fcontracts%2Fsurfaces.md" data-md="specs/001-neon-spectrum/contracts/surfaces.md">contracts/surfaces.md</a>. Test X-01 checks that every claimed cell has a tagged test.</p>
+      </details>
+    </section>
+
+    <section id="quickstart" class="panel" aria-labelledby="qs-title">
+      <h2 id="qs-title">Quickstart recipes</h2>
+      <p class="lede">Copy, paste, run. Every recipe works from a fresh clone with a Rust toolchain (1.85+); the web recipes also need Node.</p>
+      <div class="recipes">
+        <article class="recipe">
+          <h3>Analyze a signal offline</h3>
+          <p>Built-in generator in, JSON peaks out. No audio hardware needed.</p>
+          <div class="term"><div class="term-bar"><span>bash</span><button type="button" class="copy" data-copy-target="r1">Copy</button></div>
+<pre id="r1"><code>cargo run -p hertzscape -- analyze 'gen:multitone?f=1000&amp;fs=48000' --json out.json</code></pre></div>
+        </article>
+        <article class="recipe">
+          <h3>Render a neon PNG headless</h3>
+          <p>Two 3D meshes in one image; <code>--software</code> uses the CPU adapter when there is no GPU.</p>
+          <div class="term"><div class="term-bar"><span>bash</span><button type="button" class="copy" data-copy-target="r2">Copy</button></div>
+<pre id="r2"><code>cargo run -p hertzscape -- analyze 'gen:chirp?fs=48000' \
+  --png mesh.png --view mesh3d:stream=0 --view waterfall</code></pre></div>
+        </article>
+        <article class="recipe">
+          <h3>Zoom into a band</h3>
+          <p>Zoom FFT: a 2 kHz span around 1 kHz at 0.5 Hz per bin.</p>
+          <div class="term"><div class="term-bar"><span>bash</span><button type="button" class="copy" data-copy-target="r3">Copy</button></div>
+<pre id="r3"><code>cargo run -p hertzscape -- analyze 'gen:multitone?f=1000&amp;fs=48000' \
+  --zoom 1k:2k --seconds 4 --csv zoom.csv</code></pre></div>
+        </article>
+        <article class="recipe">
+          <h3>Serve the hub + web viewer</h3>
+          <p>WebSocket + REST hub with the bundled viewer on <code>http://127.0.0.1:7878</code>.</p>
+          <div class="term"><div class="term-bar"><span>bash</span><button type="button" class="copy" data-copy-target="r4">Copy</button></div>
+<pre id="r4"><code>(cd web &amp;&amp; npm install &amp;&amp; npm run build)   # needs lumagrid as a sibling checkout, see README
+cargo run -p hertzscape -- serve --source 'gen:sine?f=1000'</code></pre></div>
+        </article>
+        <article class="recipe">
+          <h3>Watch an RTL-SDR over the network</h3>
+          <p>Any <code>rtl_tcp</code> server: waterfall and constellation at 2.4 MS/s.</p>
+          <div class="term"><div class="term-bar"><span>bash</span><button type="button" class="copy" data-copy-target="r5">Copy</button></div>
+<pre id="r5"><code>rtl_tcp -a 127.0.0.1 &amp;
+cargo run -p hertzscape -- serve --source 'rtl_tcp:127.0.0.1:1234?fc=100100000&amp;fs=2400000'</code></pre></div>
+        </article>
+        <article class="recipe">
+          <h3>Native desktop clients</h3>
+          <p>Iced and GPUI viewers on the shared wgpu renderer (GPUI needs <code>libxkbcommon-x11-dev</code> on Linux).</p>
+          <div class="term"><div class="term-bar"><span>bash</span><button type="button" class="copy" data-copy-target="r6">Copy</button></div>
+<pre id="r6"><code>cargo run -p hertzscape-client     # Iced
+cargo run -p hertzscape-gpui       # GPUI</code></pre></div>
+        </article>
+        <article class="recipe">
+          <h3>Record and export</h3>
+          <p>Raw samples to WAV, the pipeline as a d2 diagram, the control schema as JSON.</p>
+          <div class="term"><div class="term-bar"><span>bash</span><button type="button" class="copy" data-copy-target="r7">Copy</button></div>
+<pre id="r7"><code>cargo run -p hertzscape -- record 'gen:sine?f=1000' --out tone.wav --seconds 2
+cargo run -p hertzscape -- pipeline --emit d2 &gt; pipeline.d2
+cargo run -p hertzscape -- schema &gt; control.schema.json</code></pre></div>
+        </article>
+        <article class="recipe">
+          <h3>Run the verification gate</h3>
+          <p>fmt, clippy, Rust + web + Electron tests, surface coverage and this site's freshness check.</p>
+          <div class="term"><div class="term-bar"><span>bash</span><button type="button" class="copy" data-copy-target="r8">Copy</button></div>
+<pre id="r8"><code>scripts/verify.sh            # default tier
+scripts/verify.sh --quick    # smoke + unit
+scripts/verify.sh --full     # + benchmarks, SDR soak, fuzzing</code></pre></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="docs" class="panel" aria-labelledby="docs-title">
+      <h2 id="docs-title">Documentation hub</h2>
+      <p class="lede">Every document renders here the way GitHub renders it, with links to the raw Markdown.</p>
+      <div class="doc-cards" id="doc-cards"></div>
+      <div class="doc-cards doc-cards-static">
+        <article class="doc-card">
+          <span class="doc-group">Legal</span>
+          <h3>License</h3>
+          <p>Apache License 2.0.</p>
+          <p class="doc-links"><a href="https://github.com/bsommers/hertzscape/blob/main/LICENSE" rel="noopener">View on GitHub</a> <a href="https://raw.githubusercontent.com/bsommers/hertzscape/main/LICENSE" rel="noopener">raw</a></p>
+        </article>
+        <article class="doc-card">
+          <span class="doc-group">Diagrams</span>
+          <h3>Architecture diagram</h3>
+          <p>The d2 source and its rendered SVG.</p>
+          <p class="doc-links"><a href="diagrams/architecture.svg">SVG</a> <a href="diagrams/architecture.d2" download>d2 source</a></p>
+        </article>
+        <article class="doc-card">
+          <span class="doc-group">Data</span>
+          <h3>Site data</h3>
+          <p>Machine-readable capabilities, CLI, keys, views and sources (generated).</p>
+          <p class="doc-links"><a href="assets/data/site.json">site.json</a></p>
+        </article>
+      </div>
+
+      <section id="md-viewer" class="md-viewer" hidden aria-label="Document viewer"
+               data-repo="bsommers/hertzscape" data-branch="main" data-pages-root="docs/" data-mirror="md/"
+               data-manifest="assets/data/site.json">
+        <header class="md-toolbar">
+          <span id="md-title"></span>
+          <span class="md-actions">
+            <a id="md-raw" target="_blank" rel="noopener">View raw</a>
+            <a id="md-download" download>Download .md</a>
+            <a id="md-github" target="_blank" rel="noopener">View on GitHub</a>
+            <button id="md-copy" type="button">Copy Markdown</button>
+            <button id="md-close" type="button" aria-label="Close document">Close</button>
+          </span>
+        </header>
+        <div class="md-layout">
+          <nav id="md-toc" aria-label="On this page"></nav>
+          <article id="md-body" class="markdown-body"></article>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p><img src="assets/icon.svg" alt="" width="20" height="20"> Hertzscape <span data-bind="version-v">v0.1.0</span> · Licensed under the <a href="https://github.com/bsommers/hertzscape/blob/main/LICENSE" rel="noopener">Apache License 2.0</a> · <a href="https://github.com/bsommers/hertzscape" rel="noopener">Source on GitHub</a> · <a href="https://github.com/bsommers/hertzscape/issues" rel="noopener">Issues</a></p>
+    <p class="fine">Web viewer built on <a href="https://github.com/bsommers/lumagrid" rel="noopener">lumagrid</a>. This page is generated from the repository by <code>scripts/build_pages.mjs</code>.</p>
+  </footer>
+
+  <dialog id="lightbox" aria-label="Image preview">
+    <div class="lb-bar">
+      <span id="lb-count"></span>
+      <span class="lb-actions">
+        <button type="button" id="lb-zoom" aria-pressed="false">Zoom</button>
+        <a id="lb-orig" target="_blank" rel="noopener">Original</a>
+        <button type="button" id="lb-prev" aria-label="Previous image">‹</button>
+        <button type="button" id="lb-next" aria-label="Next image">›</button>
+        <button type="button" id="lb-close" aria-label="Close preview">✕</button>
+      </span>
+    </div>
+    <div class="lb-stage" id="lb-stage"><img id="lb-img" alt=""></div>
+    <p id="lb-caption"></p>
+  </dialog>
+</body>
+</html>

@@ -22,6 +22,8 @@
 | X01 surface coverage tags | done, committed | 7526aec: 47/58 pairs covered. Electron viewer auth bug + menu labels fixed 4e195a6 |
 | G1 (Rust gaps) / G2 (web+Electron gaps) | done, committed | dd430dc / c64ff0d: record route (confined, capped), CLI multi-mesh + --start/--end, source pickers, pipeline SVG, recording. X-01 64/64, strict in verify.sh |
 | TR2 build/swarm/meta-dev tracker ports | done | build-tracker pushed to main fcd671f; swarm-tracker PR #1 merged 55da81a; meta-dev-trackers PR #1 merged 2ba823c |
+| PAGES GitHub Pages site | done | docs/index.html + live demo (docs/demo, ?demo=1), explorer from site.json (scripts/build_pages.mjs, --check in verify `pages`), md viewer in site/ (smoke tests) |
+| INSTALL installer + service | done | scripts/install.sh (--local/--global/--prefix, --service systemd user/system unit + env file, --no-audio), `hertzscape doctor`, Electron .deb sidecar + chrome-sandbox 4755 fixes; scripts/start.sh; audio is a default CLI feature |
 
 The orchestrator verifies each agent's report itself (tests on the build host, or locally for GPU/browser), then commits. Agents never commit.
 
@@ -58,6 +60,9 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Tunnel view renders as a Mesh3d, because mesh_surface.wgsl has no cylindrical mapping.
 - meta-dev-trackers: `tests/fixtures/existing-tracker` was never committed (2 gate stages fail on origin/main). The studio could get token-rate melody (about half a day).
 - Workspace warning: unused `rust-version` in `[workspace.package]` (harmless).
+- Pages: KaTeX 0.16 low-severity advisory (fix needs 0.19, breaking); architecture.svg labels are faint on the dark site.
+- After any web/ change: `cd web && npm run build && node scripts/build_pages.mjs` (docs/demo is a copy of web/dist).
+- Electron dev on this host needs `npm run setup-sandbox` once (sudo), not yet run by the user.
 - FIXED 97c3c2f: sa-render tests serialize GPU use (edge binary segfaulted ~1/3 runs in parallel).
 - Web has no zoom key (Zoom input only; +/- are camera zoom); Iced has no --zoom flag (z/Z keys only).
 

@@ -247,6 +247,8 @@ describe("sources, parsing and config", () => {
     expect(resolveServerUrl("ws://a:1/x", loc)).toBe("ws://a:1/x");
     const p = readParams("?deterministic=1&frames=99999&server=x");
     expect(p).toMatchObject({ deterministic: true, frames: 3600, server: "x" });
+    expect(p.demo).toBe(false);
+    expect(readParams("?demo=1").demo).toBe(true);
   });
 });
 

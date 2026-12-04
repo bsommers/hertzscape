@@ -110,7 +110,7 @@ export function useHertzscapeStream(params: UrlParams, ask: AskParams): Hertzsca
       openServer(params.server);
       return;
     }
-    if (params.deterministic) {
+    if (params.deterministic || params.demo) {
       openDemo();
       return;
     }

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Hertzscape">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1428"/>
+      <stop offset="1" stop-color="#03050c"/>
+    </linearGradient>
+    <linearGradient id="peak" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#18e0ff"/>
+      <stop offset="1" stop-color="#ff2fb4"/>
+    </linearGradient>
+    <clipPath id="clip"><rect width="64" height="64" rx="14"/></clipPath>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="1.4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="none" stroke="#18e0ff" stroke-opacity=".35" stroke-width="1.2"/>
+  <!-- perspective floor grid -->
+  <g clip-path="url(#clip)" stroke="#18e0ff" stroke-opacity=".45" stroke-width=".8" fill="none">
+    <path d="M6 44H58M4 50H60M2 57H62"/>
+    <path d="M32 40V62M24 40L16 62M40 40L48 62M16 40L2 60M48 40L62 60"/>
+  </g>
+  <!-- spectrum ridge -->
+  <path filter="url(#glow)" fill="none" stroke="#18e0ff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"
+        d="M7 40L13 36L17 38L21 28L25 37L29 33L32 12L35 31L39 34L43 24L47 36L51 33L57 40"/>
+  <path filter="url(#glow)" fill="none" stroke="url(#peak)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"
+        d="M29 33L32 12L35 31"/>
+  <circle cx="32" cy="12" r="2.4" fill="#ff2fb4" filter="url(#glow)"/>
+</svg>

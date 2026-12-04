@@ -1,0 +1,8 @@
+[package]
+name = "gridline-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sa-core.workspace = true

@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/cli"]
-# apps/client and apps/gpui join the workspace in T9/T11 (heavy deps; keep wave-1 builds fast)
+members = ["crates/*", "apps/cli", "apps/client", "apps/gpui"]
 
 [workspace.package]
 version = "0.1.0"

@@ -66,6 +66,6 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Local GPUI link needs `libxkbcommon-x11.so` (package libxkbcommon-x11-dev). Workaround without sudo:
   `LIBRARY_PATH=/datanapps/claude-tmp/libshim` (symlink to the .so.0). User may install the package.
 - Not yet run: `verify.sh --full` (bench, 10-min SDR soak, fuzz).
-- Published 2026-12-04: public https://github.com/bsommers/hertzscape (remote `github`, main tracks it). History was rewritten to drop host name, LAN IP and home paths; the old local history is on branch `pre-publish-history`. Push with the bsommers token per command. No LICENSE yet.
+- Published 2026-12-04: public https://github.com/bsommers/hertzscape (remote `github`, main tracks it). History was rewritten to drop host name, LAN IP and home paths; the old local history is on branch `pre-publish-history`. Push with the bsommers token per command. License: Apache-2.0.
 - Possible next work (none started): GitHub repo + README/showcase, release binaries, web zoom key, Iced --zoom flag,
   Tunnel cylindrical shader, Electron remote-server CSP, compile-check the sa-ingest `sdr` feature.

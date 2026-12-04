@@ -68,3 +68,7 @@ cd electron && npm install && npm start
 - Spec, plan and contracts: [`specs/001-neon-spectrum/`](specs/001-neon-spectrum/)
 - Performance notes: [`docs/perf.md`](docs/perf.md)
 - Diagrams: [`docs/diagrams/`](docs/diagrams/)
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).

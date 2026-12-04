@@ -2,6 +2,7 @@
   "name": "hertzscape-electron",
   "productName": "Hertzscape",
   "private": true,
+  "license": "Apache-2.0",
   "version": "0.1.0",
   "description": "Hertzscape desktop app: Electron shell around the web viewer plus the hertzscape serve sidecar",
   "type": "commonjs",

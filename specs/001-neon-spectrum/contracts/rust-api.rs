@@ -60,8 +60,29 @@ pub struct AnalyzerConfig {
     pub output_rate_hz: f32,    // 1.0..=240.0 max frames/s per stream
     pub emit_time: bool,        // also emit TimeSamples (scope)
     pub emit_iq: bool,          // also emit IqPoints (constellation), complex only
+    pub zoom: Option<Zoom>,     // T14 zoom FFT; serde default None (backward compatible)
 }
-impl Default for AnalyzerConfig { fn default() -> Self { unimplemented!("fft 4096, Hann, 0.5, Exponential{0.3}, 0, -160, None, 8, 60, true, false") } }
+impl Default for AnalyzerConfig { fn default() -> Self { unimplemented!("fft 4096, Hann, 0.5, Exponential{0.3}, 0, -160, None, 8, 60, true, false, None") } }
+impl AnalyzerConfig {
+    pub fn validate(&self) -> Result<(), ConfigError> { unimplemented!() } // includes Zoom::validate
+    /// validate() + Zoom::validate_for_source (Z-04). Analyzer::new/reconfigure call this when fs is known.
+    pub fn validate_for_source(&self, sample_rate: f64, source_center_hz: f64, complex: bool) -> Result<(), ConfigError> { unimplemented!() }
+}
+
+/// As-built (T14). Mix `center_hz` (absolute) to DC, decimate by floor(fs/span_hz), FFT.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct Zoom { pub center_hz: f64, pub span_hz: f64 }
+impl Zoom {
+    /// "CENTER:SPAN" with k/M/G suffixes, e.g. "100.1M:10k". Shared by CLI and native clients.
+    pub fn parse(s: &str) -> Result<Self, ConfigError> { unimplemented!() }
+    /// finite center, finite span > 0
+    pub fn validate(&self) -> Result<(), ConfigError> { unimplemented!() }
+    /// span <= fs, fs/span <= limits::MAX_ZOOM_DECIMATION (2^24), center within [0, fs/2] (real)
+    /// or source_center ± fs/2 (complex).
+    pub fn validate_for_source(&self, sample_rate: f64, source_center_hz: f64, complex: bool) -> Result<(), ConfigError> { unimplemented!() }
+}
+/// "1.5k" -> 1500.0 (k/K, M, G, optional "Hz").
+pub fn parse_hz(s: &str) -> Result<f64, ConfigError> { unimplemented!() }
 
 #[derive(thiserror::Error, Debug, PartialEq)]
 pub enum ConfigError {
@@ -69,6 +90,7 @@ pub enum ConfigError {
     #[error("overlap {0} must be in 0..=0.95")] Overlap(f32),
     #[error("output_rate_hz {0} must be in 1..=240")] OutputRate(f32),
     #[error("invalid band spec: {0}")] Bands(String),
+    #[error("invalid zoom: {0}")] Zoom(String),   // T14
 }
 
 // ---------- frames (sa-core types, encoded by sa-proto) ----------
@@ -121,7 +143,14 @@ impl SpectrumFrame {
 pub struct Analyzer { /* private */ }
 impl Analyzer {
     pub fn new(cfg: AnalyzerConfig, info: &SourceInfo) -> Result<Self, ConfigError> { unimplemented!() }
+    /// Changing zoom (in, out, or to another band) discards buffered samples and mixer/filter state.
     pub fn reconfigure(&mut self, cfg: AnalyzerConfig) -> Result<(), ConfigError> { unimplemented!() }
+    /// T14: zoom set and valid for the current source (a zoom that stops fitting after a
+    /// mid-stream rate change is ignored → full band). Zoomed frames: complex_source and
+    /// fftshifted true, f_start_hz = center - fs_out/2, f_step_hz = fs_out / fft_size.
+    pub fn zoom_active(&self) -> bool { unimplemented!() }
+    /// decimation (effective D'), fs_out, center_hz, stage_lengths()
+    pub fn zoom_plan(&self) -> Option<&sa_dsp::zoom::ZoomPlan> { unimplemented!() }
     /// Push any-size block; returns 0..n frames, rate-limited to output_rate_hz. Never panics on NaN/Inf.
     pub fn push(&mut self, block: &Block) -> Vec<SpectrumFrame> { unimplemented!() }
     pub fn stats(&self) -> AnalyzerStats { unimplemented!() }

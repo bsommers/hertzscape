@@ -1,11 +1,44 @@
 // Top bar: wordmark, source picker (Demo / Mic / File / Server URL), analysis settings, actions.
 import { useState } from "react";
-import { AVERAGING, FFT_SIZES, PALETTES, WINDOWS, type AveragingName, type PaletteName, type WindowName } from "../data/config";
+import { AVERAGING, FFT_SIZES, PALETTES, WINDOWS, parseZoom, type AveragingName, type PaletteName, type WindowName } from "../data/config";
 import type { HertzscapeStream } from "../data/useHertzscapeStream";
 import { paletteCss } from "../theme/palette";
 
 const WIN_LABEL: Record<string, string> = { hann: "Hann", hamming: "Hamming", blackman: "Blackman", blackman_harris: "Blackman-Harris", flat_top: "Flat-top", rect: "Rect" };
 const AVG_LABEL: Record<string, string> = { exponential: "Exp α .35", none: "None", peak_hold: "Peak hold", max_decay: "Max-decay" };
+
+/** Zoom FFT band "CENTER:SPAN" (e.g. 10k:1k); applied on Enter/blur, empty = full band (T14). */
+function ZoomInput(p: { value: string; onApply: (zoom: string) => void }) {
+  const [text, setText] = useState(p.value);
+  const valid = parseZoom(text) !== undefined;
+  const apply = () => {
+    if (valid && text.trim() !== p.value) p.onApply(text.trim());
+  };
+  return (
+    <form
+      className="zoom"
+      onSubmit={(e) => {
+        e.preventDefault();
+        apply();
+      }}
+    >
+      <label>
+        Zoom
+        <input
+          aria-label="Zoom center:span"
+          aria-invalid={!valid}
+          placeholder="center:span"
+          title="Zoom FFT: CENTER:SPAN in Hz, k/M suffixes (e.g. 10k:1k). Empty = full band."
+          value={text}
+          size={11}
+          spellCheck={false}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={apply}
+        />
+      </label>
+    </form>
+  );
+}
 
 export function TopBar(p: { hs: HertzscapeStream; onOpenFile: () => void; onAddMesh: () => void; meshCount: number; onSnapshot: () => void; onHelp: () => void; defaultServer: string }) {
   const { hs } = p;
@@ -72,6 +105,7 @@ export function TopBar(p: { hs: HertzscapeStream; onOpenFile: () => void; onAddM
             ))}
           </select>
         </label>
+        <ZoomInput value={s.zoom} onApply={(zoom) => hs.setSettings({ ...s, zoom })} />
         <label>
           <i className="swatch" style={{ background: `linear-gradient(90deg, ${[0.1, 0.4, 0.7, 1].map((t) => paletteCss(s.palette, t)).join(",")})` }} />
           <select aria-label="Palette" value={s.palette} onChange={(e) => hs.setSettings({ ...s, palette: e.target.value as PaletteName })}>

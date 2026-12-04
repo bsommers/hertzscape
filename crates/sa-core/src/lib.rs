@@ -19,6 +19,9 @@ pub mod limits {
     pub const MAX_HISTORY_ROWS: u16 = 4096;
     pub const MAX_CLIENTS: usize = 32;
     pub const MAX_PEAKS: u8 = 32;
+    /// Largest zoom decimation `fs / span` (T14): bounds the filter chain and the time needed
+    /// to fill one zoomed FFT.
+    pub const MAX_ZOOM_DECIMATION: f64 = 16_777_216.0;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +109,168 @@ pub enum BandSpec {
     Edges { hz: Vec<f64> },
 }
 
+/// Zoom FFT band (T14): the analyzer mixes `center_hz` to DC, decimates by `floor(fs / span_hz)`
+/// and runs the FFT on the decimated stream, so bins are `(fs / D) / fft_size` wide instead of
+/// `fs / fft_size`. `center_hz` is absolute (same axis as `SourceInfo::center_hz`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Zoom {
+    pub center_hz: f64,
+    pub span_hz: f64,
+}
+
+impl Zoom {
+    /// Parses `CENTER:SPAN` with optional `k`/`M`/`G` suffixes (e.g. `10k:1k`, `100.1M:200k`).
+    pub fn parse(s: &str) -> Result<Self, ConfigError> {
+        let (c, sp) = s
+            .split_once(':')
+            .ok_or_else(|| ConfigError::Zoom(format!("{s:?}: expected CENTER:SPAN")))?;
+        let z = Zoom {
+            center_hz: parse_hz(c)?,
+            span_hz: parse_hz(sp)?,
+        };
+        z.validate()?;
+        Ok(z)
+    }
+
+    /// Source-independent checks: finite centre, finite span > 0.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if !self.center_hz.is_finite() {
+            return Err(ConfigError::Zoom(format!("center_hz {}", self.center_hz)));
+        }
+        if !(self.span_hz.is_finite() && self.span_hz > 0.0) {
+            return Err(ConfigError::Zoom(format!(
+                "span_hz {} must be finite and > 0",
+                self.span_hz
+            )));
+        }
+        Ok(())
+    }
+
+    /// Checks the zoom against a source: `span_hz <= sample_rate`, `fs / span` within
+    /// [`limits::MAX_ZOOM_DECIMATION`], and `center_hz` inside the source band
+    /// (`[0, fs/2]` for real sources, `source_center ± fs/2` for complex IQ).
+    pub fn validate_for_source(
+        &self,
+        sample_rate: f64,
+        source_center_hz: f64,
+        complex: bool,
+    ) -> Result<(), ConfigError> {
+        self.validate()?;
+        if !(sample_rate.is_finite() && sample_rate > 0.0) {
+            return Err(ConfigError::Zoom(format!(
+                "source sample rate {sample_rate}"
+            )));
+        }
+        if self.span_hz > sample_rate {
+            return Err(ConfigError::Zoom(format!(
+                "span_hz {} exceeds the sample rate {sample_rate}",
+                self.span_hz
+            )));
+        }
+        if sample_rate / self.span_hz > limits::MAX_ZOOM_DECIMATION {
+            return Err(ConfigError::Zoom(format!(
+                "span_hz {} is below sample_rate / {}",
+                self.span_hz,
+                limits::MAX_ZOOM_DECIMATION
+            )));
+        }
+        let (lo, hi) = if complex {
+            let c = if source_center_hz.is_finite() {
+                source_center_hz
+            } else {
+                0.0
+            };
+            (c - sample_rate / 2.0, c + sample_rate / 2.0)
+        } else {
+            (0.0, sample_rate / 2.0)
+        };
+        if !(lo..=hi).contains(&self.center_hz) {
+            return Err(ConfigError::Zoom(format!(
+                "center_hz {} outside the source band {lo}..={hi}",
+                self.center_hz
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl Zoom {
+    /// Keyboard zoom policy shared by the native clients (`z` in, `Z` out). Zooming in from
+    /// the full band starts at `fs / 8` centred on `focus_hz` (e.g. the strongest peak, clamped
+    /// into the source band; band middle when `None`), then halves the span keeping the centre.
+    /// Zooming out doubles the span and returns `None` (full band) once it would reach `fs`.
+    /// A step that would fail [`Zoom::validate_for_source`] leaves `current` unchanged.
+    pub fn stepped(
+        current: Option<Zoom>,
+        sample_rate: f64,
+        source_center_hz: f64,
+        complex: bool,
+        focus_hz: Option<f64>,
+        zoom_in: bool,
+    ) -> Option<Zoom> {
+        if !(sample_rate.is_finite() && sample_rate > 0.0) {
+            return current;
+        }
+        let (lo, hi) = if complex {
+            (
+                source_center_hz - sample_rate / 2.0,
+                source_center_hz + sample_rate / 2.0,
+            )
+        } else {
+            (0.0, sample_rate / 2.0)
+        };
+        let next = match (current, zoom_in) {
+            (None, true) => Zoom {
+                center_hz: focus_hz
+                    .filter(|f| f.is_finite())
+                    .unwrap_or((lo + hi) / 2.0)
+                    .clamp(lo, hi),
+                span_hz: sample_rate / 8.0,
+            },
+            (Some(z), true) => Zoom {
+                span_hz: z.span_hz / 2.0,
+                ..z
+            },
+            (None, false) => return None,
+            (Some(z), false) if z.span_hz * 2.0 >= sample_rate => return None,
+            (Some(z), false) => Zoom {
+                span_hz: z.span_hz * 2.0,
+                ..z
+            },
+        };
+        match next.validate_for_source(sample_rate, source_center_hz, complex) {
+            Ok(()) => Some(next),
+            Err(_) => current,
+        }
+    }
+}
+
+/// `"1.5k"` → 1500.0. Suffixes `k`/`K`, `M`, `G`, optional trailing `Hz`.
+pub fn parse_hz(s: &str) -> Result<f64, ConfigError> {
+    let t = s.trim();
+    let t = t
+        .strip_suffix("Hz")
+        .or_else(|| t.strip_suffix("hz"))
+        .unwrap_or(t)
+        .trim_end();
+    let (num, mul) = match t.chars().last() {
+        Some('k' | 'K') => (&t[..t.len() - 1], 1e3),
+        Some('M') => (&t[..t.len() - 1], 1e6),
+        Some('G') => (&t[..t.len() - 1], 1e9),
+        _ => (t, 1.0),
+    };
+    let v: f64 = num
+        .trim()
+        .parse()
+        .map_err(|_| ConfigError::Zoom(format!("{s:?} is not a frequency")))?;
+    let v = v * mul;
+    if v.is_finite() {
+        Ok(v)
+    } else {
+        Err(ConfigError::Zoom(format!("{s:?} is not finite")))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct AnalyzerConfig {
@@ -125,6 +290,8 @@ pub struct AnalyzerConfig {
     pub output_rate_hz: f32,
     pub emit_time: bool,
     pub emit_iq: bool,
+    /// Zoom FFT band (T14). `None` (the default, and what older clients send) = full band.
+    pub zoom: Option<Zoom>,
 }
 
 impl Default for AnalyzerConfig {
@@ -141,6 +308,7 @@ impl Default for AnalyzerConfig {
             output_rate_hz: 60.0,
             emit_time: true,
             emit_iq: false,
+            zoom: None,
         }
     }
 }
@@ -159,6 +327,8 @@ pub enum ConfigError {
     Bands(String),
     #[error("invalid averaging: {0}")]
     Averaging(String),
+    #[error("invalid zoom: {0}")]
+    Zoom(String),
 }
 
 impl AnalyzerConfig {
@@ -208,7 +378,25 @@ impl AnalyzerConfig {
             }
             _ => {}
         }
+        if let Some(z) = &self.zoom {
+            z.validate()?;
+        }
         Ok(())
+    }
+
+    /// [`validate`](Self::validate) plus the source-dependent zoom checks
+    /// ([`Zoom::validate_for_source`]). The analyzer runs this whenever the source rate is known.
+    pub fn validate_for_source(
+        &self,
+        sample_rate: f64,
+        source_center_hz: f64,
+        complex: bool,
+    ) -> Result<(), ConfigError> {
+        self.validate()?;
+        match &self.zoom {
+            Some(z) => z.validate_for_source(sample_rate, source_center_hz, complex),
+            None => Ok(()),
+        }
     }
 }
 
@@ -501,6 +689,115 @@ mod tests {
         let partial: AnalyzerConfig = serde_json::from_str(r#"{"fft_size":1024}"#).unwrap();
         assert_eq!(partial.fft_size, 1024);
         assert_eq!(partial.window, Window::Hann);
+    }
+
+    fn zoom(center_hz: f64, span_hz: f64) -> Zoom {
+        Zoom { center_hz, span_hz }
+    }
+
+    #[test]
+    fn z04_zoom_boundaries() {
+        // source-independent: span <= 0, NaN/inf rejected
+        for span in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert!(matches!(
+                cfg(|c| c.zoom = Some(zoom(1000.0, span))).validate(),
+                Err(ConfigError::Zoom(_))
+            ));
+        }
+        assert!(
+            cfg(|c| c.zoom = Some(zoom(f64::NAN, 10.0)))
+                .validate()
+                .is_err()
+        );
+        assert!(
+            cfg(|c| c.zoom = Some(zoom(1000.0, 1e-3)))
+                .validate()
+                .is_ok()
+        );
+        // real 48 kHz source: band [0, 24k], span <= fs
+        let fs = 48_000.0;
+        let real = |z: Zoom| cfg(|c| c.zoom = Some(z)).validate_for_source(fs, 0.0, false);
+        assert!(real(zoom(10_000.0, 1_000.0)).is_ok());
+        assert!(real(zoom(0.0, fs)).is_ok(), "span == fs is allowed");
+        assert!(real(zoom(24_000.0, 1.0)).is_ok(), "band edge inclusive");
+        let rejected = |r: Result<(), ConfigError>| matches!(r, Err(ConfigError::Zoom(_)));
+        assert!(rejected(real(zoom(10_000.0, fs + 1.0))), "span > fs");
+        assert!(rejected(real(zoom(24_000.1, 100.0))), "centre above fs/2");
+        assert!(rejected(real(zoom(-1.0, 100.0))), "negative centre (real)");
+        assert!(rejected(real(zoom(1000.0, 0.0))), "span 0");
+        assert!(rejected(real(zoom(1000.0, -10.0))), "span < 0");
+        assert!(rejected(real(zoom(
+            1000.0,
+            fs / limits::MAX_ZOOM_DECIMATION / 2.0
+        ))));
+        // complex 2.4 MS/s at 100 MHz: band 98.8..=101.2 MHz
+        let cx = |z: Zoom| cfg(|c| c.zoom = Some(z)).validate_for_source(2.4e6, 100e6, true);
+        assert!(cx(zoom(100.5e6, 10e3)).is_ok());
+        assert!(cx(zoom(98.8e6, 10e3)).is_ok());
+        assert!(rejected(cx(zoom(101.3e6, 10e3))));
+        assert!(rejected(cx(zoom(100e6, 2.5e6))));
+        assert!(
+            cfg(|c| c.zoom = Some(zoom(1.0, 1.0)))
+                .validate_for_source(0.0, 0.0, false)
+                .is_err()
+        );
+        // no zoom: source checks are a no-op
+        assert!(
+            AnalyzerConfig::default()
+                .validate_for_source(48_000.0, 0.0, false)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn zoom_parse_suffixes() {
+        assert_eq!(Zoom::parse("10k:1k").unwrap(), zoom(10_000.0, 1_000.0));
+        assert_eq!(Zoom::parse("100.1M:200k").unwrap(), zoom(100.1e6, 200e3));
+        assert_eq!(Zoom::parse("1500:2.5").unwrap(), zoom(1500.0, 2.5));
+        assert_eq!(Zoom::parse(" 1kHz : 10Hz ").unwrap(), zoom(1000.0, 10.0));
+        for bad in ["10k", "a:1", "1k:0", "1k:-5", "1k:inf", ":", "1k:1x"] {
+            assert!(Zoom::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn zoom_stepped_keyboard_policy() {
+        let fs = 48_000.0;
+        let z1 = Zoom::stepped(None, fs, 0.0, false, Some(1000.0), true).unwrap();
+        assert_eq!(z1, zoom(1000.0, 6000.0));
+        let z2 = Zoom::stepped(Some(z1), fs, 0.0, false, Some(5.0), true).unwrap();
+        assert_eq!(z2, zoom(1000.0, 3000.0), "centre kept once zoomed");
+        assert_eq!(
+            Zoom::stepped(Some(z2), fs, 0.0, false, None, false),
+            Some(z1)
+        );
+        let wide = zoom(1000.0, 24_000.0);
+        assert_eq!(Zoom::stepped(Some(wide), fs, 0.0, false, None, false), None);
+        assert_eq!(Zoom::stepped(None, fs, 0.0, false, None, false), None);
+        // focus outside the band is clamped; no focus → band middle
+        let z = Zoom::stepped(None, fs, 0.0, false, Some(99_000.0), true).unwrap();
+        assert_eq!(z.center_hz, 24_000.0);
+        let z = Zoom::stepped(None, 2.4e6, 100e6, true, None, true).unwrap();
+        assert_eq!(z.center_hz, 100e6);
+        // cannot zoom past MAX_ZOOM_DECIMATION
+        let tiny = zoom(1000.0, fs / limits::MAX_ZOOM_DECIMATION);
+        assert_eq!(
+            Zoom::stepped(Some(tiny), fs, 0.0, false, None, true),
+            Some(tiny)
+        );
+        assert_eq!(
+            Zoom::stepped(Some(z1), 0.0, 0.0, false, None, true),
+            Some(z1)
+        );
+    }
+
+    #[test]
+    fn zoom_serde_default_none() {
+        let c: AnalyzerConfig = serde_json::from_str(r#"{"fft_size":1024}"#).unwrap();
+        assert_eq!(c.zoom, None);
+        let c: AnalyzerConfig =
+            serde_json::from_str(r#"{"zoom":{"center_hz":1000.0,"span_hz":100.0}}"#).unwrap();
+        assert_eq!(c.zoom, Some(zoom(1000.0, 100.0)));
     }
 
     #[test]

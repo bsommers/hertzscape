@@ -70,3 +70,29 @@ fn g01_usage_errors_exit_2() {
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains("--headless-check"));
 }
+
+// cap:zoom (T14): `--zoom` runs the zoomed data path end to end, and the peak
+// readout shows sub-Hz digits because the zoomed bin step (2 kHz / 4096) is < 1 Hz.
+#[test]
+fn g01_headless_check_zoom_sub_hz_readout() {
+    let out = bin()
+        .args([
+            "--source",
+            "gen:sine?f=1000",
+            "--zoom",
+            "1k:2k",
+            "--frames",
+            "20",
+            "--headless-check",
+        ])
+        .output()
+        .expect("run hertzscape-gpui");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "stdout: {stdout}\nstderr: {stderr}");
+    assert!(stdout.contains("1.0000 kHz"), "{stdout}");
+    // keyboard: z / shift-z step the zoom
+    use hertzscape_gpui::keymap::{Action, map_key};
+    assert_eq!(map_key("z", false, false), Some(Action::ZoomIn));
+    assert_eq!(map_key("z", true, false), Some(Action::ZoomOut));
+}

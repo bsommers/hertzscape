@@ -44,6 +44,12 @@ export type BandSpec =
   | { kind: "linear"; count: number }
   | { kind: "edges"; hz: number[] };
 
+/** Zoom FFT band (T14): absolute centre and span in Hz; the analyzer decimates by floor(fs/span). */
+export interface Zoom {
+  center_hz: number;
+  span_hz: number;
+}
+
 /** All fields optional on the wire (serde defaults); see DEFAULT_ANALYZER_CONFIG. */
 export interface AnalyzerConfig {
   /** Power of two, 64..=65536. */
@@ -62,6 +68,8 @@ export interface AnalyzerConfig {
   output_rate_hz: number;
   emit_time: boolean;
   emit_iq: boolean;
+  /** Zoom FFT band; null = full band. */
+  zoom: Zoom | null;
 }
 
 /** Mirrors `impl Default for AnalyzerConfig` in crates/sa-core. */
@@ -77,6 +85,7 @@ export const DEFAULT_ANALYZER_CONFIG: Readonly<AnalyzerConfig> = Object.freeze<A
   output_rate_hz: 60,
   emit_time: true,
   emit_iq: false,
+  zoom: null,
 });
 
 export interface SourceInfo {

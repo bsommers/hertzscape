@@ -329,6 +329,33 @@ impl App {
                     Command::Resume
                 });
             }
+            Action::ZoomIn | Action::ZoomOut => {
+                let Some(info) = &self.source else {
+                    return Task::none();
+                };
+                let focus = self.model.peaks.first().map(|(hz, _)| *hz);
+                let zoom = sa_core::Zoom::stepped(
+                    self.cfg.zoom,
+                    info.sample_rate,
+                    info.center_hz,
+                    info.complex,
+                    focus,
+                    a == Action::ZoomIn,
+                );
+                if zoom != self.cfg.zoom {
+                    let mut c = self.cfg.clone();
+                    c.zoom = zoom;
+                    self.notify(match zoom {
+                        Some(z) => format!(
+                            "zoom {} ± {}",
+                            views::fmt_hz_step(z.center_hz, z.span_hz / 100.0),
+                            views::fmt_hz(z.span_hz / 2.0)
+                        ),
+                        None => "zoom off (full band)".into(),
+                    });
+                    self.configure(c, true);
+                }
+            }
             Action::AddView(k) => self.add_view(k),
             Action::RemoveView => {
                 if let Some(p) = self.focus {
@@ -625,7 +652,13 @@ impl App {
             .model
             .spectrum
             .as_ref()
-            .map(|t| format!("{} bins · Δf {}", t.db.len(), views::fmt_hz(t.f_step)))
+            .map(|t| {
+                format!(
+                    "{} bins · Δf {}",
+                    t.db.len(),
+                    views::fmt_hz_step(t.f_step, t.f_step / 100.0)
+                )
+            })
             .unwrap_or_default();
         let notice = self
             .notice

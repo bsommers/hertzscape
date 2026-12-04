@@ -16,6 +16,9 @@ pub enum Action {
     Snapshot,
     OpenSource,
     Seek(f64),
+    /// `z` / `Z`: zoom FFT in (halve span, first press centres on the strongest peak) / out.
+    ZoomIn,
+    ZoomOut,
 }
 
 /// Seek step for `←` / `→` (seconds).
@@ -39,6 +42,11 @@ pub fn action_for(key: &Key, mods: Modifiers) -> Option<Action> {
             if let Some(d) = ch.to_digit(10) {
                 return ViewKind::from_digit(d).map(Action::AddView);
             }
+            match ch {
+                'z' => return Some(Action::ZoomIn),
+                'Z' => return Some(Action::ZoomOut),
+                _ => {}
+            }
             match ch.to_ascii_lowercase() {
                 ' ' => Some(Action::TogglePause),
                 'm' => Some(Action::AddView(ViewKind::Mesh3d)),
@@ -58,8 +66,7 @@ pub fn action_for(key: &Key, mods: Modifiers) -> Option<Action> {
 }
 
 /// One-line help shown in the status bar.
-pub const HELP: &str =
-    "SPACE pause · 1-7 view · m mesh · x close · [ ] fft · w win · p pal · s snap · o open";
+pub const HELP: &str = "SPACE pause · 1-7 view · m mesh · x close · [ ] fft · w win · z/Z zoom · p pal · s snap · o open";
 
 #[cfg(test)]
 mod tests {
@@ -88,6 +95,9 @@ mod tests {
         assert_eq!(ch("W"), Some(Action::CycleWindow));
         assert_eq!(ch("s"), Some(Action::Snapshot));
         assert_eq!(ch("o"), Some(Action::OpenSource));
+        // cap:zoom (T14)
+        assert_eq!(ch("z"), Some(Action::ZoomIn));
+        assert_eq!(ch("Z"), Some(Action::ZoomOut));
         assert_eq!(
             action_for(&Key::Named(Named::ArrowLeft), Modifiers::empty()),
             Some(Action::Seek(-SEEK_STEP_S))

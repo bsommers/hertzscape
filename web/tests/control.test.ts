@@ -59,6 +59,7 @@ const fullConfig: AnalyzerConfig = {
   output_rate_hz: 30,
   emit_time: false,
   emit_iq: true,
+  zoom: { center_hz: 1000, span_hz: 100 },
 };
 
 const clientMsgs: ClientMsg[] = [
@@ -72,6 +73,9 @@ const clientMsgs: ClientMsg[] = [
   { op: "configure", stream_id: 1, config: { averaging: { mode: "none" }, bands: { kind: "third_octave" } } },
   { op: "configure", stream_id: 1, config: { averaging: { mode: "peak_hold" }, bands: { kind: "linear", count: 32 } } },
   { op: "configure", stream_id: 1, config: { averaging: { mode: "exponential", alpha: 0.5 }, bands: null } },
+  // cap:zoom — zoom rides in `configure` (T14); null = full band
+  { op: "configure", stream_id: 1, config: { zoom: { center_hz: 100.1e6, span_hz: 10e3 } } },
+  { op: "configure", stream_id: 1, config: { zoom: null } },
   { op: "subscribe", stream_ids: [0, 1], kinds: ["power_db", "bands_db"], max_bins: 2048 },
   { op: "subscribe", stream_ids: [0], kinds: ["peaks", "time_samples", "iq_points"] },
   { op: "pause" },

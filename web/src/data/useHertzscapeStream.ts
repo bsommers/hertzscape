@@ -131,7 +131,7 @@ export function useHertzscapeStream(params: UrlParams, ask: AskParams): Hertzsca
     const prev = settingsRef.current;
     settingsRef.current = s;
     setSettingsState(s);
-    if (prev.fftSize !== s.fftSize || prev.window !== s.window || prev.averaging !== s.averaging) handle.current?.configure(s);
+    if (prev.fftSize !== s.fftSize || prev.window !== s.window || prev.averaging !== s.averaging || prev.zoom !== s.zoom) handle.current?.configure(s);
   }, []);
 
   const setPaused = useCallback(

@@ -81,6 +81,9 @@ pub enum Action {
     Enter,
     /// `ctrl-q` / `q`.
     Quit,
+    /// `z` / `shift-z`: zoom FFT in (halve span; first press centres on the strongest peak) / out.
+    ZoomIn,
+    ZoomOut,
 }
 
 /// Map a GPUI key name (`Keystroke::key`) plus modifiers to an action.
@@ -118,12 +121,15 @@ pub fn map_key(key: &str, shift: bool, ctrl: bool) -> Option<Action> {
         "down" => Down,
         "enter" => Enter,
         "q" => Quit,
+        "z" | "Z" if shift => ZoomOut,
+        "Z" => ZoomOut,
+        "z" => ZoomIn,
         _ => return None,
     })
 }
 
 /// One-line key help for the status bar.
-pub const KEY_HINTS: &str = "o open  [ ] fft  w win  a avg  p pal  1-7 view  x del  m mesh  space pause  ← → seek  s snap  r rec  q quit";
+pub const KEY_HINTS: &str = "o open  [ ] fft  w win  a avg  p pal  1-7 view  x del  m mesh  space pause  ← → seek  s snap  r rec  z/Z zoom  q quit";
 
 #[cfg(test)]
 mod tests {
@@ -149,6 +155,10 @@ mod tests {
         assert_eq!(map_key("right", false, false), Some(Action::Seek(1)));
         assert_eq!(map_key("s", false, false), Some(Action::Snapshot));
         assert_eq!(map_key("r", false, false), Some(Action::ToggleRecord));
+        // cap:zoom (T14)
+        assert_eq!(map_key("z", false, false), Some(Action::ZoomIn));
+        assert_eq!(map_key("z", true, false), Some(Action::ZoomOut));
+        assert_eq!(map_key("Z", false, false), Some(Action::ZoomOut));
     }
 
     #[test]

@@ -23,7 +23,7 @@ use crate::headless::DB_RANGE;
 use crate::heatmap::{Palette, build_strip_bgra, build_waterfall_bgra, palette};
 use crate::keymap::{Action, KEY_HINTS, ViewKind, map_key};
 use crate::mesh::{MeshWorker, mesh_spec, tunnel_spec};
-use crate::model::{Model, RateMeter, fmt_hz};
+use crate::model::{Model, RateMeter, fmt_hz, fmt_hz_step};
 
 const MAX_PANELS: usize = 8;
 const MAX_3D: usize = 4;
@@ -384,6 +384,32 @@ impl HertzscapeApp {
                 self.cfg.fft_size = n.clamp(sa_core::limits::FFT_MIN, sa_core::limits::FFT_MAX);
                 self.configure();
             }
+            Action::ZoomIn | Action::ZoomOut => {
+                if let Some(info) = &self.model.info {
+                    let focus = self.model.peaks.first().map(|(hz, _)| *hz);
+                    let zoom = sa_core::Zoom::stepped(
+                        self.cfg.zoom,
+                        info.sample_rate,
+                        info.center_hz,
+                        info.complex,
+                        focus,
+                        a == Action::ZoomIn,
+                    );
+                    if zoom != self.cfg.zoom {
+                        self.cfg.zoom = zoom;
+                        let msg = match zoom {
+                            Some(z) => format!(
+                                "zoom {} ± {}",
+                                fmt_hz_step(z.center_hz, z.span_hz / 100.0),
+                                fmt_hz(z.span_hz / 2.0)
+                            ),
+                            None => "zoom off (full band)".into(),
+                        };
+                        self.notify_toast(msg, false);
+                        self.configure();
+                    }
+                }
+            }
             Action::CycleWindow => {
                 self.cfg.window = next_window(self.cfg.window);
                 self.configure();
@@ -691,6 +717,12 @@ fn freq_grid(w: &mut Window, cx: &mut App, ink: &Ink, p: Bounds<Pixels>, axis: F
     let right_edge = p.origin.x + p.size.width;
     let mut last_label_end = p.origin.x - px(100.0);
     let ticks = axis.ticks();
+    // Linear (e.g. zoomed) axes: label with enough digits to tell adjacent ticks apart.
+    let tick_res = if axis.log || ticks.len() < 2 {
+        0.0
+    } else {
+        (ticks[1] - ticks[0]).abs()
+    };
     for (i, f) in ticks.iter().enumerate() {
         let x = p.origin.x + p.size.width * axis.frac(*f);
         let major = if axis.log {
@@ -699,7 +731,7 @@ fn freq_grid(w: &mut Window, cx: &mut App, ink: &Ink, p: Bounds<Pixels>, axis: F
             i % 2 == 0
         };
         vline(w, p, x, alpha(c.grid_minor, if major { 0.5 } else { 0.2 }));
-        let s = fmt_hz(*f);
+        let s = fmt_hz_step(*f, tick_res);
         let wd = px(s.chars().count() as f32 * 6.2);
         let last = i == ticks.len() - 1;
         let (lx, right) = if last || x + wd > right_edge {
@@ -795,7 +827,7 @@ fn paint_spectrum(b: Bounds<Pixels>, d: SpectrumData, ink: &Ink, w: &mut Window,
             marks.push((
                 f32::from(x),
                 f32::from(y),
-                format!("{} {db:.1} dB", fmt_hz(*hz)),
+                format!("{} {db:.1} dB", fmt_hz_step(*hz, d.f_step)),
             ));
         }
         let boxes: Vec<(f32, f32, f32)> = marks

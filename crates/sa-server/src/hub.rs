@@ -472,6 +472,11 @@ impl Hub {
     pub fn configure(&self, stream_id: u16, cfg: AnalyzerConfig) -> Result<bool, HubError> {
         cfg.validate()?;
         let e = self.entry_for(stream_id)?;
+        // Z-04: reject a zoom outside this source's band here, so the client gets the error
+        // as the reply instead of a later broadcast from the analyzer thread.
+        if e.info.sample_rate.is_finite() && e.info.sample_rate > 0.0 {
+            cfg.validate_for_source(e.info.sample_rate, e.info.center_hz, e.info.complex)?;
+        }
         let mut rt = lock(&e.rt);
         if rt.config == cfg {
             return Ok(false);

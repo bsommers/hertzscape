@@ -15,10 +15,10 @@
 | T8 web viewer | done, committed | 7 plugins, vitest 112, Playwright 9; Electron 13/13 against web/dist; `r` record not implemented, W-02 left for T12 |
 | T9 Iced client | **running** | Stage A = 2D views; Stage B = sa-render through `iced::widget::shader` (unblocked) |
 | T11 GPUI app | **running** | Stage A = 2D; Stage B = sa-render offscreen RGBA → GPUI image (unblocked) |
-| T12 integration/soak/perf | pending | needs T8 to T11. Includes W-02 live, X-01 surfaces matrix, T-01 soak |
+| T12 integration/soak/perf | **running** | W-02 live web e2e, X-01 check_surfaces.py (Iced/GPUI PENDING), T-01 soak, R-04 docs/perf.md |
 | T13 f64 precision (wire v1.1, TLV 4) | pending, **hold** | until T8 to T11 land: it refactors `SpectrumFrame` constructors used everywhere |
 | T14 zoom FFT | pending | after T13 |
-| TR1 gantt-swarm-tracker port | **running** | worktree `/datanapps/work/trackers/gantt-swarm-tracker`, branch `feat/tokens-music-songs` |
+| TR1 gantt-swarm-tracker port | done | PR bsommers/gantt-swarm-tracker#1 (open); :4797 now served from the worktree; song in out/songs |
 | TR2 build/swarm/meta-dev tracker ports | done | build-tracker pushed to main fcd671f; swarm-tracker PR #1 merged 55da81a; meta-dev-trackers PR #1 merged 2ba823c |
 
 The orchestrator verifies each agent's report itself (tests on the build host, or locally for GPU/browser), then commits. Agents never commit.
@@ -33,7 +33,7 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 
 ## Running background processes (restart if missing)
 - build-tracker dashboard: `python3 ~/src/tools/build-tracker/serve.py --dir .tracker --host 0.0.0.0 --port 8791`, at http://<lan-ip>:8791
-- gantt dashboard: `node ~/src/tools/gantt-swarm-tracker/bin/serve.mjs --root . --host 0.0.0.0 --port 4797 --code-dirs crates,apps,web,shaders,electron`, at http://<lan-ip>:4797 (port 4780 belongs to another project)
+- gantt dashboard (from the PR worktree until merged): `node /datanapps/work/trackers/gantt-swarm-tracker/bin/serve.mjs --root . --host 0.0.0.0 --port 4797 --code-dirs crates,apps,web,shaders,electron`, at http://<lan-ip>:4797 (port 4780 belongs to another project)
 - `scripts/gantt_bridge.py --interval 2` mirrors status.json → gantt events and plan.
 - `scripts/token_collector.py --interval 5` reads usage fields from the transcripts listed in `.tracker/agents.map.json` (local, gitignored; maps task → transcript path, which identifies each agent) and writes `.tracker/tokens/` and `token-timeline.jsonl`.
 - New agents: `scripts/tracker_add.py <ID> "<title>"`, add a transcript path to agents.map.json, and add WAVE/ROLE entries in `scripts/gantt_plan.py`.

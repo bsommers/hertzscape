@@ -12,7 +12,7 @@
 | T5 sa-render | done, committed | wgpu **27** (to match iced 0.14); 7 lavapipe goldens; p95 GPU 0.81 ms (4 meshes) |
 | T7 sa-server + `hertzscape` CLI | done, committed | `analyze --png` wired to sa-render (55a5b51) |
 | T10 Electron | done, committed | token via `HERTZSCAPE_TOKEN` env + preload bridge; CSP allows only the sidecar ws |
-| T8 web viewer | **running** (local) | told to use `window.hertzscape.getConnection()` for the token inside Electron |
+| T8 web viewer | done, committed | 7 plugins, vitest 112, Playwright 9; Electron 13/13 against web/dist; `r` record not implemented, W-02 left for T12 |
 | T9 Iced client | **running** | Stage A = 2D views; Stage B = sa-render through `iced::widget::shader` (unblocked) |
 | T11 GPUI app | **running** | Stage A = 2D; Stage B = sa-render offscreen RGBA → GPUI image (unblocked) |
 | T12 integration/soak/perf | pending | needs T8 to T11. Includes W-02 live, X-01 surfaces matrix, T-01 soak |

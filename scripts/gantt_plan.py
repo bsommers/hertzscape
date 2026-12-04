@@ -5,10 +5,10 @@ root = pathlib.Path(__file__).resolve().parent.parent
 tasks = json.loads((root / ".tracker/tasks.json").read_text())
 st = json.loads((root / ".tracker/status.json").read_text())
 WAVE = {"ORCH": 0, "T0": 0, "T1": 1, "T2": 1, "T3": 1, "T4": 1, "T5": 2, "T6": 2, "T7": 2, "T8": 2,
-        "T9": 3, "T10": 3, "T11": 3, "T12": 4, "T13": 4, "T14": 5, "X01": 5, "TR1": 3, "TR2": 3}
+        "T9": 3, "T10": 3, "T11": 3, "T12": 4, "T13": 4, "T14": 5, "X01": 5, "G1": 6, "G2": 6, "TR1": 3, "TR2": 3}
 ROLE = {"ORCH": "orchestrator", "T0": "tooling", "T1": "core", "T2": "core", "T3": "graphics", "T4": "core", "T5": "graphics",
         "T6": "web", "T7": "server", "T8": "web", "T9": "native", "T10": "desktop", "T11": "native",
-        "T12": "qa", "T13": "core", "T14": "core", "X01": "qa", "TR1": "tooling", "TR2": "tooling"}
+        "T12": "qa", "T13": "core", "T14": "core", "X01": "qa", "G1": "core", "G2": "web", "TR1": "tooling", "TR2": "tooling"}
 OWNS = {"T1": ["crates/sa-dsp"], "T2": ["crates/sa-proto"], "T3": ["crates/sa-shaders", "shaders"],
         "T4": ["crates/sa-ingest"], "T5": ["crates/sa-render"], "T6": ["crates/sa-wasm", "web/src/proto"],
         "T7": ["crates/sa-server", "apps/cli"], "T8": ["web/src"], "T9": ["apps/client"], "T10": ["electron"],

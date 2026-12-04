@@ -17,10 +17,10 @@
 | T11 GPUI app | done, committed | gpui git rev e0c88ef2; G-01 59.4 fps; 42 tests |
 | T12 integration/soak/perf | done, committed | 025b3c7: W-02 60 fps, T-01 0 drops, R-04 p95 1.03 ms; found rtl_tcp reconnect bug, fixed 40f95d3 (S-07) |
 | T13 f64 precision (wire v1.1, TLV 4) | done, merged e90f663 | SpectrumFrame #[non_exhaustive] + builder; PR-01 err 0.122 Hz; 248 Rust + 121 web tests |
-| T14 zoom FFT | **running** (isolated worktree) | also fixes Iced/GPUI fmt_hz sub-Hz; merge after review |
+| T14 zoom FFT | done, merged | 11897f7: Z-01..Z-04 pass; zoom on CLI/configure/web/Iced/GPUI; 281 Rust + 125 web + 13 e2e + 21 Electron after merge |
 | TR1 gantt-swarm-tracker port | done | PR bsommers/gantt-swarm-tracker#1 merged 0b483c3; :4797 now served from the worktree; song in out/songs |
 | X01 surface coverage tags | done, committed | 7526aec: 47/58 pairs covered. Electron viewer auth bug + menu labels fixed 4e195a6 |
-| GAPS (next, after T14 merges) | pending | 11 claimed-but-missing pairs: list-sources (Web, Rust client, Electron), pipeline-d2 (Web, Electron), record (REST/WS `POST /api/record`, Web, Rust client, Electron), CLI multi-mesh (`--view mesh3d:stream=N`), CLI transport (`--start/--end`). Then make smoke-surfaces strict (HERTZSCAPE_STRICT_SURFACES) |
+| G1 (Rust gaps) + G2 (web/Electron gaps) | **running** (main tree, disjoint dirs) | 11 surfaces.md pairs: record route, CLI multi-mesh/transport, list-sources, pipeline-d2, record UI. After both: make smoke-surfaces strict |
 | TR2 build/swarm/meta-dev tracker ports | done | build-tracker pushed to main fcd671f; swarm-tracker PR #1 merged 55da81a; meta-dev-trackers PR #1 merged 2ba823c |
 
 The orchestrator verifies each agent's report itself (tests on the build host, or locally for GPU/browser), then commits. Agents never commit.
@@ -58,3 +58,5 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Tunnel view renders as a Mesh3d, because mesh_surface.wgsl has no cylindrical mapping.
 - meta-dev-trackers: `tests/fixtures/existing-tracker` was never committed (2 gate stages fail on origin/main). The studio could get token-rate melody (about half a day).
 - Workspace warning: unused `rust-version` in `[workspace.package]` (harmless).
+- sa-render GPU tests can crash locally when run in parallel; pass with --test-threads=1 (investigate).
+- Web has no zoom key (Zoom input only; +/- are camera zoom); Iced has no --zoom flag (z/Z keys only).

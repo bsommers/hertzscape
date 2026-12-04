@@ -444,6 +444,39 @@ pub fn fmt_hz(hz: f64) -> String {
     format!("{s} {u}")
 }
 
+/// Like [`fmt_hz`], but with enough decimals to resolve `res` Hz (the frame's bin step for
+/// readouts, the tick spacing for axis labels), so a zoomed band shows sub-Hz digits when the
+/// step is < 1 Hz and 100.1 MHz ± 1 kHz ticks stay distinct.
+pub fn fmt_hz_step(hz: f64, res: f64) -> String {
+    let a = hz.abs();
+    let (div, u) = if a >= 1e9 {
+        (1e9, "GHz")
+    } else if a >= 1e6 {
+        (1e6, "MHz")
+    } else if a >= 1e3 {
+        (1e3, "kHz")
+    } else {
+        (1.0, "Hz")
+    };
+    let v = hz / div;
+    let default_dp = if v.abs() >= 100.0 {
+        0
+    } else if v.abs() >= 10.0 {
+        1
+    } else {
+        2
+    };
+    if !(res.is_finite() && res > 0.0) {
+        return fmt_hz(hz);
+    }
+    let need = (-(res / div).log10()).ceil().clamp(0.0, 12.0) as usize;
+    if need <= default_dp {
+        fmt_hz(hz)
+    } else {
+        format!("{v:.need$} {u}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -632,5 +665,21 @@ mod tests {
         assert_eq!(fmt_hz(2000.0000001), "2 kHz");
         assert_eq!(fmt_hz(0.0), "0 Hz");
         assert_eq!(fmt_hz(-5_000.0), "-5 kHz");
+        // cap:zoom (T14): sub-Hz digits when the step is < 1 Hz
+        assert_eq!(fmt_hz_step(10_005.5, 0.24), "10.0055 kHz");
+        assert_eq!(fmt_hz_step(440.5, 0.5), "440.5 Hz");
+        assert_eq!(fmt_hz_step(0.244, 0.00244), "0.244 Hz");
+        assert_eq!(fmt_hz_step(100.101e6, 1000.0), "100.101 MHz");
+        assert_eq!(
+            fmt_hz_step(12_500.0, 47.0),
+            "12.50 kHz",
+            "47 Hz needs 0.01 kHz"
+        );
+        assert_eq!(
+            fmt_hz_step(12_500.0, 500.0),
+            "12.5 kHz",
+            "coarse: unchanged"
+        );
+        assert_eq!(fmt_hz_step(950.0, f64::NAN), "950 Hz");
     }
 }

@@ -1,5 +1,5 @@
 // Viewer analysis settings → AnalyzerConfig (contracts/control.schema.json).
-import type { AnalyzerConfig, Averaging, BandSpec, Window } from "../proto/control";
+import type { AnalyzerConfig, Averaging, BandSpec, Window, Zoom } from "../proto/control";
 
 export const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536] as const;
 export const WINDOWS = ["hann", "hamming", "blackman", "blackman_harris", "flat_top", "rect"] as const;
@@ -14,6 +14,8 @@ export interface ViewerSettings {
   window: WindowName;
   averaging: AveragingName;
   palette: PaletteName;
+  /** Zoom FFT band as "CENTER:SPAN" (k/M/G suffixes), "" = full band. */
+  zoom: string;
 }
 
 export const DEFAULT_SETTINGS: ViewerSettings = {
@@ -21,7 +23,37 @@ export const DEFAULT_SETTINGS: ViewerSettings = {
   window: "hann",
   averaging: "exponential",
   palette: "tron-ice",
+  zoom: "",
 };
+
+/** "1.5k" → 1500 (k/K, M, G, optional "Hz"); null if not a finite number. Mirrors sa_core::parse_hz. */
+export function parseHz(s: string): number | null {
+  let t = s.trim().replace(/\s*[Hh]z$/, "");
+  let mul = 1;
+  const last = t.slice(-1);
+  if (last === "k" || last === "K") mul = 1e3;
+  else if (last === "M") mul = 1e6;
+  else if (last === "G") mul = 1e9;
+  if (mul !== 1) t = t.slice(0, -1);
+  t = t.trim();
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return null;
+  const v = Number(t) * mul;
+  return Number.isFinite(v) ? v : null;
+}
+
+/**
+ * "CENTER:SPAN" → Zoom (mirrors sa_core::Zoom::parse). "" → null (zoom off).
+ * Invalid text → undefined; the server/wasm analyzer does the source-band checks (Z-04).
+ */
+export function parseZoom(s: string): Zoom | null | undefined {
+  if (s.trim() === "") return null;
+  const parts = s.split(":");
+  if (parts.length !== 2) return undefined;
+  const center_hz = parseHz(parts[0]!);
+  const span_hz = parseHz(parts[1]!);
+  if (center_hz === null || span_hz === null || !(span_hz > 0)) return undefined;
+  return { center_hz, span_hz };
+}
 
 export function averagingConfig(a: AveragingName): Averaging {
   switch (a) {
@@ -51,6 +83,7 @@ export function analyzerConfig(s: ViewerSettings, complex: boolean): AnalyzerCon
     output_rate_hz: 60,
     emit_time: true,
     emit_iq: complex,
+    zoom: parseZoom(s.zoom) ?? null,
   };
 }
 

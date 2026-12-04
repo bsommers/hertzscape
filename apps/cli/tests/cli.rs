@@ -66,6 +66,52 @@ fn i12_analyze_stdin_pipe_peak_at_1khz() {
     assert_eq!(csv.lines().count(), 1 + 2049);
 }
 
+// cap:zoom cap:configure — `--zoom CENTER:SPAN` (T14) narrows the bins to span/fft_size.
+#[test]
+fn analyze_zoom_resolves_bins_below_1hz() {
+    let mut bytes = Vec::with_capacity(96_000 * 4);
+    for i in 0..96_000 {
+        let x = (2.0 * std::f64::consts::PI * 1000.25 * i as f64 / 48_000.0).sin() as f32 * 0.5;
+        bytes.extend_from_slice(&x.to_le_bytes());
+    }
+    let json = tmp("zoom.json");
+    bin()
+        .args([
+            "analyze",
+            "stdin:f32le?fs=48000",
+            "--fft",
+            "1024",
+            "--zoom",
+            "1k:1k",
+        ])
+        .arg("--json")
+        .arg(&json)
+        .write_stdin(bytes)
+        .assert()
+        .success();
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&json).unwrap()).unwrap();
+    let s = &v["streams"][0];
+    let step = s["f_step_hz"].as_f64().unwrap();
+    assert!((step - 1000.0 / 1024.0).abs() < 1e-9, "f_step_hz {step}");
+    let peak = s["peak_hz"].as_f64().unwrap();
+    assert!((peak - 1000.25).abs() < 0.3, "peak {peak}");
+    // out-of-band centre and span 0 are usage errors (Z-04)
+    for z in ["30k:1k", "1k:0", "1k"] {
+        let out = bin()
+            .args([
+                "analyze",
+                "gen:sine?f=1000",
+                "--seconds",
+                "0.1",
+                "--zoom",
+                z,
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "--zoom {z}");
+    }
+}
+
 #[cfg(not(feature = "render"))]
 #[test]
 fn analyze_png_reports_missing_renderer() {

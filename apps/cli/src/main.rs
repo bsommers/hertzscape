@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use sa_core::{AnalyzerConfig, Window};
+use sa_core::{AnalyzerConfig, Window, Zoom};
 use sa_proto::StreamState;
 use sa_server::{Hub, HubOptions, Pacing, PipelineDesc, ServerConfig, ServerError, SourceDesc};
 
@@ -56,6 +56,10 @@ pub struct DspArgs {
     /// Overlap fraction 0..=0.95.
     #[arg(long, default_value_t = 0.5)]
     pub overlap: f32,
+    /// Zoom FFT band CENTER:SPAN in Hz, k/M/G suffixes (e.g. 10k:1k, 100.1M:10k).
+    /// Decimates by floor(fs/span) for span/fft_size resolution.
+    #[arg(long, value_parser = parse_zoom)]
+    pub zoom: Option<Zoom>,
 }
 
 impl DspArgs {
@@ -64,11 +68,16 @@ impl DspArgs {
             fft_size: self.fft,
             window: self.window,
             overlap: self.overlap,
+            zoom: self.zoom,
             ..AnalyzerConfig::default()
         };
         c.validate().map_err(|e| CliError::Usage(e.to_string()))?;
         Ok(c)
     }
+}
+
+pub fn parse_zoom(s: &str) -> Result<Zoom, String> {
+    Zoom::parse(s).map_err(|e| e.to_string())
 }
 
 pub fn parse_window(s: &str) -> Result<Window, String> {

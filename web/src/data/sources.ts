@@ -60,7 +60,14 @@ interface Lane {
 
 function makeLane(opts: SourceOptions, fs: number, complex: boolean, idOffset: number, centerHz: number, label: string, gen: Lane["gen"]): Lane {
   const cfg = analyzerConfig(opts.settings, complex);
-  const analyzer = new WasmAnalyzer(JSON.stringify(cfg), fs, centerHz, 1, complex);
+  let analyzer: WasmAnalyzer;
+  try {
+    analyzer = new WasmAnalyzer(JSON.stringify(cfg), fs, centerHz, 1, complex);
+  } catch (e) {
+    if (cfg.zoom === null) throw e;
+    // The zoom does not fit this source's band (Z-04): open it full-band instead.
+    analyzer = new WasmAnalyzer(JSON.stringify({ ...cfg, zoom: null }), fs, centerHz, 1, complex);
+  }
   opts.store.registerStream({ id: idOffset, label, sampleRate: fs, centerHz, complex });
   return { analyzer, fs, complex, idOffset, gen, produced: 0, carry: 0 };
 }
@@ -266,7 +273,12 @@ export async function startMic(opts: SourceOptions): Promise<SourceHandle> {
       opts.onStatus({ state: p ? "paused" : "running", message: "microphone" });
     },
     configure(s) {
-      lane.analyzer.reconfigure(JSON.stringify(analyzerConfig(s, false)));
+      try {
+        lane.analyzer.reconfigure(JSON.stringify(analyzerConfig(s, false)));
+      } catch (e) {
+        // e.g. a zoom outside the mic's band (Z-04): keep the previous config running
+        opts.onStatus({ state: "error", message: `configure: ${String(e)}` });
+      }
     },
     seek() {},
   };

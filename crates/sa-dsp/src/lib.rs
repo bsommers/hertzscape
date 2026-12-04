@@ -7,6 +7,13 @@
 //! Precision (T13): every frequency (bin centres, parabolic peak offset, band edges,
 //! centre ± fs/2) is computed in f64; power and dB stay f32. Peaks frames carry the exact f64
 //! frequencies in `peak_hz_f64` (wire TLV 4) next to the f32 copies in `data`.
+//!
+//! Zoom (T14): with `AnalyzerConfig::zoom` set, each stream first goes through [`zoom`]'s
+//! NCO mixer and decimation chain, and the FFT runs on the decimated complex stream. Frames then
+//! describe the zoomed band: `complex_source` and `fftshifted` are true, `f_start_hz` is
+//! `center − fs_out/2` and `f_step_hz` is `fs_out / fft_size`.
+
+pub mod zoom;
 
 use num_complex::Complex32;
 use rustfft::{Fft, FftPlanner, FftPlannerScalar};
@@ -82,7 +89,7 @@ pub fn window_coefficients(window: Window, n: usize) -> Vec<f32> {
     (0..n).map(|i| cos_sum(coeffs, i) as f32).collect()
 }
 
-fn bessel_i0(x: f64) -> f64 {
+pub(crate) fn bessel_i0(x: f64) -> f64 {
     let mut sum = 1.0;
     let mut term = 1.0;
     let q = x * x / 4.0;
@@ -113,6 +120,10 @@ struct Stream {
     next_due: Option<f64>,
     last_emit_t: Option<f64>,
     seq: u64,
+    /// Zoom front end (mixer + decimators) when zoom is active.
+    chain: Option<zoom::ZoomChain>,
+    /// Zoom: overload seen on the raw input of the latest block (the ring holds decimated data).
+    in_overload: bool,
 }
 
 struct BandPlan {
@@ -150,6 +161,8 @@ pub struct Analyzer {
     fs: f64,
     center: f64,
     streams: Vec<Stream>,
+    /// Active zoom design (config zoom valid for the current source), else full band.
+    zoom: Option<zoom::ZoomPlan>,
     bands: Option<BandPlan>,
     buf: Vec<Complex32>,
     scratch: Vec<Complex32>,
@@ -159,8 +172,9 @@ pub struct Analyzer {
 }
 
 impl Analyzer {
+    /// Errors on an invalid config, including a zoom that does not fit `info` (Z-04) when the
+    /// source rate is known.
     pub fn new(cfg: AnalyzerConfig, info: &SourceInfo) -> Result<Self, ConfigError> {
-        cfg.validate()?;
         let valid = |x: f64| x.is_finite() && x > 0.0;
         let info_rate = if valid(info.sample_rate) {
             info.sample_rate
@@ -172,6 +186,11 @@ impl Analyzer {
         } else {
             0.0
         };
+        if info_rate > 0.0 {
+            cfg.validate_for_source(info_rate, info_center, info.complex)?;
+        } else {
+            cfg.validate()?;
+        }
         let mut a = Self {
             cfg,
             info_rate,
@@ -191,6 +210,7 @@ impl Analyzer {
             fs: info_rate,
             center: info_center,
             streams: Vec::new(),
+            zoom: None,
             bands: None,
             buf: Vec::new(),
             scratch: Vec::new(),
@@ -198,6 +218,7 @@ impl Analyzer {
             stats: AnalyzerStats::default(),
             last_block_seq: None,
         };
+        a.rebuild_zoom();
         a.rebuild();
         Ok(a)
     }
@@ -216,16 +237,78 @@ impl Analyzer {
     }
 
     /// Applies a new config. Buffered samples, stats and frame sequence numbers are kept;
-    /// averaging state restarts.
+    /// averaging state restarts. Entering, leaving or moving the zoom discards buffered samples
+    /// and the mixer/filter state, so no pre-change data leaks into the new band.
     pub fn reconfigure(&mut self, cfg: AnalyzerConfig) -> Result<(), ConfigError> {
-        cfg.validate()?;
+        if self.fs > 0.0 {
+            let complex = self.mode == Mode::Complex;
+            cfg.validate_for_source(self.fs, self.center, complex)?;
+        } else {
+            cfg.validate()?;
+        }
+        let old_key = self.zoom.as_ref().map(zoom::ZoomPlan::key);
         self.cfg = cfg;
+        self.rebuild_zoom();
         self.rebuild();
+        let zoom_changed = old_key != self.zoom.as_ref().map(zoom::ZoomPlan::key);
         for s in &mut self.streams {
             s.avg = None;
             s.last_frame_t = None;
+            if zoom_changed {
+                s.ring.clear();
+                s.chain = self.zoom.as_ref().map(zoom::ZoomPlan::chain);
+                s.in_overload = false;
+            }
         }
         Ok(())
+    }
+
+    /// True when frames describe a zoomed band (config zoom set and valid for the source).
+    pub fn zoom_active(&self) -> bool {
+        self.zoom.is_some()
+    }
+
+    /// The active zoom design (effective decimation, output rate, stages).
+    pub fn zoom_plan(&self) -> Option<&zoom::ZoomPlan> {
+        self.zoom.as_ref()
+    }
+
+    /// Recomputes the zoom design for the current source. A zoom that does not fit the source
+    /// (e.g. the block rate changed mid-stream) is ignored and the full band is analyzed.
+    fn rebuild_zoom(&mut self) {
+        let complex = self.mode == Mode::Complex;
+        self.zoom = match self.cfg.zoom {
+            Some(z)
+                if self.fs > 0.0
+                    && z.validate_for_source(self.fs, self.center, complex).is_ok() =>
+            {
+                Some(zoom::ZoomPlan::new(
+                    z.center_hz,
+                    z.span_hz,
+                    self.fs,
+                    self.center,
+                    complex,
+                ))
+            }
+            _ => None,
+        };
+    }
+
+    /// Mode / rate / centre of the stream the FFT sees (post-zoom).
+    fn eff_mode(&self) -> Mode {
+        if self.zoom.is_some() {
+            Mode::Complex
+        } else {
+            self.mode
+        }
+    }
+
+    fn eff_fs(&self) -> f64 {
+        self.zoom.as_ref().map_or(self.fs, |z| z.fs_out)
+    }
+
+    fn eff_center(&self) -> f64 {
+        self.zoom.as_ref().map_or(self.center, |z| z.center_hz)
     }
 
     pub fn stats(&self) -> AnalyzerStats {
@@ -237,21 +320,21 @@ impl Analyzer {
     }
 
     fn nbins(&self) -> usize {
-        match self.mode {
+        match self.eff_mode() {
             Mode::Real => self.n() / 2 + 1,
             Mode::Complex => self.n(),
         }
     }
 
     fn f_start(&self) -> f64 {
-        match self.mode {
+        match self.eff_mode() {
             Mode::Real => 0.0,
-            Mode::Complex => self.center - self.fs / 2.0,
+            Mode::Complex => self.eff_center() - self.eff_fs() / 2.0,
         }
     }
 
     fn f_step(&self) -> f64 {
-        self.fs / self.n() as f64
+        self.eff_fs() / self.n() as f64
     }
 
     fn hop(&self) -> usize {
@@ -357,9 +440,11 @@ impl Analyzer {
         self.mode = mode;
         self.fs = fs;
         self.center = center;
+        self.rebuild_zoom();
         self.streams = (0..count)
             .map(|i| Stream {
                 seq: seqs.get(i).copied().unwrap_or(0),
+                chain: self.zoom.as_ref().map(zoom::ZoomPlan::chain),
                 ..Stream::default()
             })
             .collect();
@@ -404,7 +489,8 @@ impl Analyzer {
 
         let frames = block.samples.frames();
         let dt = 1e9 / fs;
-        let end_t = block.t0_ns as f64 + frames.saturating_sub(1) as f64 * dt;
+        let t0 = block.t0_ns as f64;
+        let end_t = t0 + frames.saturating_sub(1) as f64 * dt;
         let mut sanitized = 0u64;
         let clean = |x: f32, n: &mut u64| {
             if x.is_finite() {
@@ -414,37 +500,63 @@ impl Analyzer {
                 0.0
             }
         };
-        match &block.samples {
-            Samples::Real { data, .. } => {
-                for (c, s) in self.streams.iter_mut().enumerate() {
-                    s.ring.extend(
-                        data.iter()
-                            .skip(c)
-                            .step_by(count)
-                            .take(frames)
-                            .map(|x| Complex32::new(clean(*x, &mut sanitized), 0.0)),
-                    );
+        // Sanitized samples of channel `c` (complex sources have one channel).
+        let channel = |c: usize, n: &mut u64| -> Vec<Complex32> {
+            match &block.samples {
+                Samples::Real { data, .. } => data
+                    .iter()
+                    .skip(c)
+                    .step_by(count)
+                    .take(frames)
+                    .map(|x| Complex32::new(clean(*x, n), 0.0))
+                    .collect(),
+                Samples::Complex(v) => {
+                    *n += v
+                        .iter()
+                        .filter(|z| !(z.re.is_finite() && z.im.is_finite()))
+                        .count() as u64;
+                    let mut dummy = 0;
+                    v.iter()
+                        .map(|z| Complex32::new(clean(z.re, &mut dummy), clean(z.im, &mut dummy)))
+                        .collect()
                 }
             }
-            Samples::Complex(v) => {
-                for z in v {
-                    if !(z.re.is_finite() && z.im.is_finite()) {
-                        sanitized += 1;
+        };
+        for (c, s) in self.streams.iter_mut().enumerate() {
+            let xs = channel(c, &mut sanitized);
+            match &mut s.chain {
+                None => {
+                    s.ring.extend(xs);
+                    if frames > 0 {
+                        s.end_t = end_t;
                     }
                 }
-                let mut dummy = 0;
-                self.streams[0].ring.extend(
-                    v.iter()
-                        .map(|z| Complex32::new(clean(z.re, &mut dummy), clean(z.im, &mut dummy))),
-                );
+                Some(chain) => {
+                    // The ring holds decimated samples; end_t is the input time of the last
+                    // input sample that produced one (filter group delay is not removed).
+                    let mut last = None;
+                    for (i, x) in xs.into_iter().enumerate() {
+                        if let Some(y) = chain.push(x) {
+                            s.ring.push_back(y);
+                            last = Some(i);
+                        }
+                    }
+                    if let Some(i) = last {
+                        s.end_t = t0 + i as f64 * dt;
+                    }
+                    if frames > 0 {
+                        s.in_overload = match &block.samples {
+                            Samples::Real { data, .. } => {
+                                data.iter().skip(c).step_by(count).any(|x| x.abs() >= 1.0)
+                            }
+                            Samples::Complex(v) => v.iter().any(|z| z.norm_sqr() >= 1.0),
+                        };
+                    }
+                }
             }
         }
         self.stats.sanitized_samples = self.stats.sanitized_samples.saturating_add(sanitized);
-        if frames > 0 {
-            for s in &mut self.streams {
-                s.end_t = end_t;
-            }
-        }
+        let dt = self.zoom.as_ref().map_or(dt, |z| 1e9 / z.fs_out);
 
         let mut out = Vec::new();
         for idx in 0..self.streams.len() {
@@ -492,7 +604,7 @@ impl Analyzer {
             .process_with_scratch(&mut self.buf, &mut self.scratch);
         let nb = self.nbins();
         self.power.clear();
-        match self.mode {
+        match self.eff_mode() {
             Mode::Real => {
                 for k in 0..nb {
                     let s = if k == 0 || k == n / 2 {
@@ -565,12 +677,12 @@ impl Analyzer {
             .with_seq(seq)
             .with_t_ns(t.max(0.0) as u64)
             .with_stream_id(stream_id)
-            .with_complex_source(self.mode == Mode::Complex)
+            .with_complex_source(self.eff_mode() == Mode::Complex)
     }
 
     fn emit(&self, stream: &Stream, stream_id: u16, t: f64, out: &mut Vec<SpectrumFrame>) {
         let n = self.n();
-        let complex = self.mode == Mode::Complex;
+        let complex = self.eff_mode() == Mode::Complex;
         // Linear power after averaging (MaxDecay state is already dB).
         let (lin, db): (Vec<f32>, Vec<f32>) = match (&self.cfg.averaging, &stream.avg) {
             (Averaging::MaxDecay { .. }, Some(d)) => (
@@ -587,13 +699,17 @@ impl Analyzer {
                 self.power.iter().map(|p| self.to_db(*p)).collect(),
             ),
         };
-        let overload = stream.ring.iter().take(n).any(|z| {
-            if complex {
-                z.norm_sqr() >= 1.0
-            } else {
-                z.re.abs() >= 1.0
-            }
-        });
+        let overload = if self.zoom.is_some() {
+            stream.in_overload
+        } else {
+            stream.ring.iter().take(n).any(|z| {
+                if complex {
+                    z.norm_sqr() >= 1.0
+                } else {
+                    z.re.abs() >= 1.0
+                }
+            })
+        };
         let f0 = self.f_start();
         let step = self.f_step();
 
@@ -640,7 +756,7 @@ impl Analyzer {
         let stride = n.div_ceil(MAX_SCOPE_POINTS).max(1);
         if self.cfg.emit_time {
             let mut ts = self.frame(stream.seq, t, stream_id, FrameKind::TimeSamples);
-            ts.f_step_hz = self.fs / stride as f64;
+            ts.f_step_hz = self.eff_fs() / stride as f64;
             ts.overload = overload;
             ts.data = stream
                 .ring
@@ -653,7 +769,7 @@ impl Analyzer {
         }
         if self.cfg.emit_iq && complex {
             let mut iq = self.frame(stream.seq, t, stream_id, FrameKind::IqPoints);
-            iq.f_step_hz = self.fs / stride as f64;
+            iq.f_step_hz = self.eff_fs() / stride as f64;
             iq.overload = overload;
             iq.data = stream
                 .ring

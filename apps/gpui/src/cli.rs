@@ -1,6 +1,6 @@
 //! Command line: `hertzscape-gpui [--source URI | --connect ws://host:port/ws [--token T]] ...`
 
-use sa_core::{AnalyzerConfig, Window};
+use sa_core::{AnalyzerConfig, Window, Zoom};
 
 pub const DEFAULT_SOURCE: &str = "gen:multitone";
 
@@ -11,6 +11,8 @@ pub struct Args {
     pub token: Option<String>,
     pub fft: u32,
     pub window: Window,
+    /// Zoom FFT band (`--zoom CENTER:SPAN`, T14); also `z` / `shift-z` at run time.
+    pub zoom: Option<Zoom>,
     pub palette: String,
     pub frames: u64,
     pub headless_check: bool,
@@ -33,6 +35,7 @@ impl Default for Args {
             token: None,
             fft: 4096,
             window: Window::Hann,
+            zoom: None,
             palette: "tron-ice".into(),
             frames: 300,
             headless_check: false,
@@ -58,6 +61,7 @@ OPTIONS:
   --connect URL       WebSocket endpoint of a running server
   --token T           shared token (or env HERTZSCAPE_TOKEN)
   --fft N             FFT size, power of two 64..65536 (default 4096)
+  --zoom C:S          zoom FFT band CENTER:SPAN in Hz, k/M suffixes (e.g. 1k:2k); keys z / Z
   --window NAME       rect|hann|hamming|blackman|blackman_harris|flat_top (default hann)
   --palette NAME      tron-ice|tron-ember|synthwave (default tron-ice)
   --no-mesh           do not start the offscreen 3D renderer
@@ -101,6 +105,10 @@ pub fn parse(argv: &[String]) -> Result<Args, String> {
             "--window" => {
                 let v = val(k)?;
                 a.window = parse_window(&v).ok_or_else(|| format!("--window {v}: unknown"))?;
+            }
+            "--zoom" => {
+                let v = val(k)?;
+                a.zoom = Some(Zoom::parse(&v).map_err(|e| format!("--zoom {v}: {e}"))?);
             }
             "--palette" => {
                 let v = val(k)?;
@@ -170,6 +178,7 @@ impl Args {
             window: self.window,
             // 75% overlap: ~47 spectra/s at 48 kHz with a 4096 FFT, smooth scrolling.
             overlap: 0.75,
+            zoom: self.zoom,
             ..AnalyzerConfig::default()
         }
     }

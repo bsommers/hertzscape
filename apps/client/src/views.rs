@@ -24,8 +24,34 @@ pub fn fmt_hz(f: f64) -> String {
         format!("{:.3} MHz", f / 1e6)
     } else if a >= 1e3 {
         format!("{:.2} kHz", f / 1e3)
+    } else if a > 0.0 && a < 1.0 {
+        format!("{f:.3} Hz")
     } else {
         format!("{f:.0} Hz")
+    }
+}
+
+/// Like [`fmt_hz`], but with enough decimals to resolve `res` Hz (e.g. the frame's bin step or
+/// the axis tick spacing), so zoomed sub-Hz bins and 100 MHz ± 1 kHz ticks stay distinct.
+pub fn fmt_hz_step(f: f64, res: f64) -> String {
+    let a = f.abs();
+    let (div, unit, default_dp) = if a >= 1e9 {
+        (1e9, "GHz", 3)
+    } else if a >= 1e6 {
+        (1e6, "MHz", 3)
+    } else if a >= 1e3 {
+        (1e3, "kHz", 2)
+    } else {
+        (1.0, "Hz", 0)
+    };
+    if !(res.is_finite() && res > 0.0) {
+        return fmt_hz(f);
+    }
+    let need = (-(res / div).log10()).ceil().clamp(0.0, 12.0) as usize;
+    if need <= default_dp {
+        fmt_hz(f)
+    } else {
+        format!("{:.*} {unit}", need, f / div)
     }
 }
 
@@ -117,7 +143,7 @@ fn draw_grid(frame: &mut Frame, size: Size, f_range: Option<(f64, f64)>, db: Opt
             };
             label(
                 frame,
-                fmt_hz(f0 + (f1 - f0) * t as f64),
+                fmt_hz_step(f0 + (f1 - f0) * t as f64, (f1 - f0) / n as f64),
                 Point::new(x, r.y + r.height + BOTTOM / 2.0 + 1.0),
                 c.muted,
                 ax,
@@ -248,7 +274,7 @@ impl<Message> canvas::Program<Message> for SpectrumView<'_> {
                             Point::new(r.x + r.width * t, y_of(*lvl)),
                             format!(
                                 "{} {:.1}",
-                                fmt_hz(*hz)
+                                fmt_hz_step(*hz, trace.f_step)
                                     .replace(" Hz", "")
                                     .replace(" k", "k")
                                     .replace(" M", "M")
@@ -485,5 +511,22 @@ mod tests {
         assert_eq!(fmt_hz(12_500.0), "12.50 kHz");
         assert_eq!(fmt_hz(-2.5e6), "-2.500 MHz");
         assert_eq!(fmt_hz(1.09e9), "1.090 GHz");
+        assert_eq!(fmt_hz(0.244), "0.244 Hz");
+    }
+
+    // cap:zoom (T14): zoomed readouts show sub-Hz digits when the bin step is < 1 Hz.
+    #[test]
+    fn c01_fmt_hz_step_sub_hz() {
+        assert_eq!(fmt_hz_step(10_005.5, 0.24), "10.0055 kHz");
+        assert_eq!(fmt_hz_step(100_012_345.25, 2.44), "100.012345 MHz");
+        assert_eq!(fmt_hz_step(0.244, 0.00244), "0.244 Hz");
+        assert_eq!(fmt_hz_step(440.5, 0.5), "440.5 Hz");
+        assert_eq!(
+            fmt_hz_step(12_500.0, 47.0),
+            "12.50 kHz",
+            "coarse step: unchanged"
+        );
+        assert_eq!(fmt_hz_step(100.1e6, 1000.0), "100.100 MHz");
+        assert_eq!(fmt_hz_step(100.1e6, 0.0), "100.100 MHz");
     }
 }

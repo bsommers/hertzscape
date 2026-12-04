@@ -115,7 +115,10 @@ pub fn run(a: &Args) -> Result<String, String> {
         m.stats.seq_gaps,
         m.peaks
             .first()
-            .map(|(hz, db)| format!("{} @ {db:.1} dB", crate::model::fmt_hz(*hz)))
+            .map(|(hz, db)| format!(
+                "{} @ {db:.1} dB",
+                crate::model::fmt_hz_step(*hz, m.trace.f_step)
+            ))
             .unwrap_or_default(),
     );
     if let Some(secs) = a.mesh_bench {

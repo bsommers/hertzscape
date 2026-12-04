@@ -111,6 +111,74 @@ async fn s05_idempotent_open_subscribe_configure() {
     assert_eq!(f.last().unwrap().data.len(), 1025, "new fft size applied");
 }
 
+// cap:configure cap:zoom — `configure` carries `zoom` (T14); frames then describe the zoomed band
+// and an out-of-band zoom is refused in the reply (Z-04).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn configure_zoom_over_control_channel() {
+    let srv = start_default().await;
+    let mut ws = connect_hello(srv.addr).await;
+    let a = open(&mut ws, "gen:sine?f=1000").await;
+    subscribe(&mut ws, a.clone(), None).await;
+    let cfg = sa_core::AnalyzerConfig {
+        fft_size: 256,
+        zoom: Some(sa_core::Zoom {
+            center_hz: 1000.0,
+            span_hz: 4000.0,
+        }),
+        ..fast_config()
+    };
+    send(
+        &mut ws,
+        &ClientMsg::Configure {
+            stream_id: a[0],
+            config: cfg.clone(),
+        },
+    )
+    .await;
+    match recv_ctrl(&mut ws).await {
+        ServerMsg::Status { message, .. } => assert_eq!(message.as_deref(), Some("configured")),
+        other => panic!("{other:?}"),
+    }
+    collect_frames(&mut ws, Duration::from_millis(400)).await;
+    let f = collect_frames(&mut ws, Duration::from_millis(600)).await;
+    let p = f
+        .iter()
+        .rev()
+        .find(|f| f.kind == sa_core::FrameKind::PowerDb)
+        .expect("zoomed PowerDb frame");
+    assert!(p.complex_source && p.fftshifted);
+    assert_eq!(p.data.len(), 256);
+    // 48 kHz / floor(48k / 4k) = 4 kHz decimated band centred on 1 kHz
+    assert_eq!(p.f_step_hz, 4000.0 / 256.0);
+    assert_eq!(p.f_start_hz, 1000.0 - 2000.0);
+
+    let bad = sa_core::AnalyzerConfig {
+        zoom: Some(sa_core::Zoom {
+            center_hz: 30_000.0,
+            span_hz: 1000.0,
+        }),
+        ..cfg
+    };
+    send(
+        &mut ws,
+        &ClientMsg::Configure {
+            stream_id: a[0],
+            config: bad,
+        },
+    )
+    .await;
+    loop {
+        match recv_ctrl(&mut ws).await {
+            ServerMsg::Error { message, .. } => {
+                assert!(message.contains("zoom"), "{message}");
+                break;
+            }
+            ServerMsg::Status { .. } => continue,
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
 /// Emits a 1 kHz sine until `fail` is set, then errors.
 struct FailingSource {
     info: SourceInfo,

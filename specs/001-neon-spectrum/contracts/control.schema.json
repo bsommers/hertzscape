@@ -81,6 +81,18 @@
         "window": {
           "default": "hann",
           "$ref": "#/definitions/Window"
+        },
+        "zoom": {
+          "description": "Zoom FFT band (T14). `None` (the default, and what older clients send) = full band.",
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Zoom"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -699,6 +711,24 @@
           "additionalProperties": false
         }
       ]
+    },
+    "Zoom": {
+      "description": "Zoom FFT band (T14): the analyzer mixes `center_hz` to DC, decimates by `floor(fs / span_hz)` and runs the FFT on the decimated stream, so bins are `(fs / D) / fft_size` wide instead of `fs / fft_size`. `center_hz` is absolute (same axis as `SourceInfo::center_hz`).",
+      "type": "object",
+      "required": [
+        "center_hz",
+        "span_hz"
+      ],
+      "properties": {
+        "center_hz": {
+          "type": "number",
+          "format": "double"
+        },
+        "span_hz": {
+          "type": "number",
+          "format": "double"
+        }
+      }
     }
   }
 }

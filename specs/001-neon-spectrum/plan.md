@@ -227,6 +227,19 @@ Resolution has two separate limits, with one task each:
 - Views: the mesh/waterfall keep their texture contract, and only `f_start_hz`/`f_step_hz` change.
 - Tests: Z-01 two tones 5 Hz apart resolved at span 1 kHz; Z-02 NCO phase drift < 1e-6 rad after 1e9 samples;
   Z-03 alias rejection ≥ 70 dB at the decimated band edge; Z-04 boundaries (span > fs → ConfigError, span ≤ 0).
+- As-built: `sa_dsp::zoom`. u64 fixed-point NCO (exact phase accumulation), then a complex64 rotator re-seeded
+  every 256 samples. Decimation is multistage polyphase FIR (Kaiser, 85 dB): k × (/2) plus a final /m (m ≤ 64).
+  CIC was rejected because its integrators need wrapping integer arithmetic, and the raw-unit real sources
+  are unbounded. D' = floor(fs/span) when it is ≤ 64 or equals m·2^k; otherwise it is rounded down to that
+  form (at most 3% smaller, so the band never gets narrower than the span). The final stage is flat to
+  ±0.4·fs_out and stops at ±0.5·fs_out, so the outer 10% on each side of the display is transition band.
+  Real input is mixed with gain 2, which keeps a full-scale sine at 0 dBFS. Frames: complex_source and
+  fftshifted are true, f_start = center − fs_out/2, f_step = fs_out/N. Changing the zoom drops buffered
+  samples. Measured: Z-02 1.2e-10 rad, Z-03 ≥ 84.9 dB (/48 single stage and /480 multistage), Z-01 dip 47 dB.
+  Speed: 25–72 M input samples/s on one core.
+  `ConfigError::Zoom`, `AnalyzerConfig::validate_for_source`, and `Zoom::{parse, stepped}` are shared by the CLI,
+  GPUI and Iced; `limits::MAX_ZOOM_DECIMATION` = 2^24. Surfaces: CLI/GPUI `--zoom C:S`, `configure.zoom`,
+  a web Zoom input, and native `z`/`Z` keys.
 
 Optional later (no task yet): f64 `data` frame kind for scientific export (CLI `analyze --json --f64`) if a user needs
 dB beyond f32 (~1e-7 relative). The display path never needs it.

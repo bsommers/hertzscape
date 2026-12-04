@@ -6,3 +6,17 @@ license.workspace = true
 
 [dependencies]
 sa-core.workspace = true
+sa-dsp.workspace = true
+sa-proto.workspace = true
+sa-ingest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1.40", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
+axum = { version = "0.7.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+tower-http = { version = "0.6", features = ["fs", "cors"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.24"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

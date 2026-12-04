@@ -10,3 +10,7 @@ dist/
 .tracker/loc-history.json
 .tracker/recording-snapshots.jsonl
 .tracker/index.html
+.tracker/agents.map.json
+.tracker/tokens/
+.tracker/token-timeline.jsonl
+.tracker/.*.tmp

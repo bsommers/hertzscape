@@ -146,7 +146,7 @@ fn fs_composite(in: FsIn) -> @location(0) vec4<f32> {
     var c = aces(hdr);
 
     // Scanlines (per output row), vignette, film grain.
-    let row = in.clip.y;
+    let row = floor(in.clip.y); // floor: clip.y sits on pixel centres (k+0.5); cos(row*pi) would be 0 everywhere
     let scan = 1.0 - bloom.scanline * (0.5 + 0.5 * cos(row * 3.14159265));
     let vig = 1.0 - bloom.vignette * dot(dir, dir) * 2.0;
     c = c * scan * clamp(vig, 0.0, 1.0);

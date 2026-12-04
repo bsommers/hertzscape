@@ -4,9 +4,9 @@ import json, pathlib, datetime
 root = pathlib.Path(__file__).resolve().parent.parent
 tasks = json.loads((root / ".tracker/tasks.json").read_text())
 st = json.loads((root / ".tracker/status.json").read_text())
-WAVE = {"T0": 0, "T1": 1, "T2": 1, "T3": 1, "T4": 1, "T5": 2, "T6": 2, "T7": 2, "T8": 2,
+WAVE = {"ORCH": 0, "T0": 0, "T1": 1, "T2": 1, "T3": 1, "T4": 1, "T5": 2, "T6": 2, "T7": 2, "T8": 2,
         "T9": 3, "T10": 3, "T11": 3, "T12": 4, "T13": 4, "T14": 5}
-ROLE = {"T0": "tooling", "T1": "core", "T2": "core", "T3": "graphics", "T4": "core", "T5": "graphics",
+ROLE = {"ORCH": "orchestrator", "T0": "tooling", "T1": "core", "T2": "core", "T3": "graphics", "T4": "core", "T5": "graphics",
         "T6": "web", "T7": "server", "T8": "web", "T9": "native", "T10": "desktop", "T11": "native",
         "T12": "qa", "T13": "core", "T14": "core"}
 OWNS = {"T1": ["crates/sa-dsp"], "T2": ["crates/sa-proto"], "T3": ["crates/sa-shaders", "shaders"],
@@ -35,7 +35,7 @@ plan = {
     "targets": [["core", "Core"], ["web", "Web"], ["render", "Render"], ["security", "Security"]],
     "phases": phases,
     "agents": [{"id": t["id"], "name": f'{t["id"]} · {t["title"]}', "role": ROLE.get(t["id"], "core"),
-                "model": t.get("model", "sonnet") if t.get("model") != "orchestrator" else "fable",
+                "model": "sonnet" if t.get("model") == "orchestrator" else t.get("model", "sonnet"),
                 "phase": f'w{WAVE.get(t["id"], 4)}', "wave": WAVE.get(t["id"], 4), "desc": t["title"],
                 "owns": OWNS.get(t["id"], [])} for t in tasks],
 }

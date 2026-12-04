@@ -3,6 +3,22 @@ name = "sa-render"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "GRIDLINE wgpu renderer: neon meshes, waterfall, strip, traces, constellation, HDR bloom, headless PNG"
 
 [dependencies]
 sa-core.workspace = true
+sa-dsp.workspace = true
+sa-shaders = { path = "../sa-shaders" }
+thiserror.workspace = true
+wgpu = "27"
+bytemuck = { version = "1", features = ["derive"] }
+glam = { version = "0.33", features = ["bytemuck"] }
+png = "0.18"
+
+[dev-dependencies]
+pollster = "0.4"
+criterion.workspace = true
+
+[[bench]]
+name = "render"
+harness = false

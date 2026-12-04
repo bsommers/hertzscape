@@ -20,7 +20,7 @@ a channel, band, or derived stream, and all move with the live signal.
 |---|---|---|
 | `gridline` CLI | Rust | analyze files headless → PNG/JSON/CSV, `serve`, `sources`, `record`, `pipeline --emit d2` |
 | Web viewer | TS + React + three.js/R3F + **lumagrid** + WASM DSP | runs standalone in a browser *or* attached to the server |
-| Rust client | Rust + wgpu + winit (+ egui overlay) | native, lowest latency |
+| Rust client | Rust + **Iced** (sa-render via Iced's wgpu `shader` widget) | native, lowest latency |
 | Electron app | Electron shell around the web viewer + `gridline serve` sidecar | desktop install, native dialogs, device access |
 | GPUI app | Zed's GPUI | native desktop UI with GPUI panels; 3D drawn by the shared wgpu renderer into an image |
 

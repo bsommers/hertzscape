@@ -1,0 +1,26 @@
+{
+  "band_edges_hz": null,
+  "byte_len": 80,
+  "complex_source": true,
+  "data": [
+    0.5,
+    -0.5,
+    -0.25,
+    0.75,
+    1.0,
+    0.0,
+    0.0,
+    -1.0
+  ],
+  "f_start_hz": 0.0,
+  "f_step_hz": 0.0,
+  "fftshifted": false,
+  "file": "iq_points.glf",
+  "kind": "iq_points",
+  "kind_u8": 5,
+  "overload": false,
+  "seq": "1099511627781",
+  "stats_json": null,
+  "stream_id": 4,
+  "t_ns": "1234567890128"
+}

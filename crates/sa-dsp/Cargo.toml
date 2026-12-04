@@ -6,3 +6,13 @@ license.workspace = true
 
 [dependencies]
 sa-core.workspace = true
+num-complex.workspace = true
+rustfft.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "fft"
+harness = false

@@ -1,0 +1,7 @@
+# Checkpoint — 2026-12-03
+- Spec/plan/contracts: specs/001-neon-spectrum/. Tracker: .tracker/ served on :8791 (LAN).
+- Done: T0 scaffold (commit 7218dc0). sa-core holds shared types + Source trait.
+- Running wave 1: T1 sa-dsp, T2 sa-proto, T3 sa-shaders, T4 sa-ingest (agents don't commit; orchestrator commits per wave).
+- Next waves: W2 = T5 sa-render (T1,T3), T6 sa-wasm+TS decoder (T1,T2), T7 server+CLI (T2,T4), T8 web viewer (T3,T6 — start web shell early).
+  W3 = T9 Iced client (T5,T7), T10 electron (T7,T8), T11 gpui (T5,T7). W4 = T12 integration.
+- Remote build host refused SSH; building locally with CARGO_TARGET_DIR=/datanapps/cargo-target/spectrum-analyzer.

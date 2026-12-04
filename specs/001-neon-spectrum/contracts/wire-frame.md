@@ -30,3 +30,11 @@ Client → server:
 - `{"op":"pause"|"resume"|"seek","t_s":12.5}`
 Server → client: `{"op":"status","state":"running|paused|eof|error","message":…,"stats":{…}}`, `{"op":"error","code":"…","message":…}`.
 REST mirror: `GET /api/sources`, `POST /api/open`, `POST /api/configure`, `GET /api/status`, `GET /api/schema`.
+
+## As-built clarifications (T2, 2026-12-03)
+- Effective max values per frame = 262132 (48-byte header + 4n must fit the 1 MiB message cap); `MAX_FRAME_VALUES` (262144) is the pre-check, the byte cap is final.
+- TLV 3 (overload) payload is exactly 1 byte. A repeated known TLV is `BadTlv`. Unknown TLVs and unknown flag bits are ignored.
+- `TooLarge{n}` carries a u64 (value count or byte length).
+- Stats TLV is exposed via `decode_ext` → `Decoded { frame, stats_json }` and `encode_with_stats`.
+- Control: `list_sources`, `pause`, `resume` serialize as `{"op":"pause"}` (empty struct variants); unknown fields are rejected. Optional: `token`, `max_bins`, `message`, `stats`.
+- Golden fixtures: `tests/fixtures/frames/*.glf` + `.json` sidecars (`seq`/`t_ns` as decimal strings for JS safety).

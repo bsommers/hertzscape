@@ -1,0 +1,24 @@
+{
+  "band_edges_hz": null,
+  "byte_len": 72,
+  "complex_source": false,
+  "data": [
+    1000.0,
+    -3.0,
+    2000.0,
+    -9.5,
+    3000.0,
+    -15.75
+  ],
+  "f_start_hz": 0.0,
+  "f_step_hz": 0.0,
+  "fftshifted": false,
+  "file": "peaks.glf",
+  "kind": "peaks",
+  "kind_u8": 3,
+  "overload": false,
+  "seq": "1099511627779",
+  "stats_json": null,
+  "stream_id": 2,
+  "t_ns": "1234567890126"
+}

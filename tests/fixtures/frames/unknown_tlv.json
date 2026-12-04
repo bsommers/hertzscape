@@ -1,0 +1,22 @@
+{
+  "band_edges_hz": null,
+  "byte_len": 141,
+  "complex_source": false,
+  "data": [
+    -1.0,
+    -2.0,
+    -3.0,
+    -4.0
+  ],
+  "f_start_hz": 0.0,
+  "f_step_hz": 10.0,
+  "fftshifted": false,
+  "file": "unknown_tlv.glf",
+  "kind": "power_db",
+  "kind_u8": 1,
+  "overload": true,
+  "seq": "1099511627977",
+  "stats_json": "{\"frames_out\":42,\"sanitized_samples\":3,\"dropped_blocks\":1}",
+  "stream_id": 0,
+  "t_ns": "1234567890124"
+}

@@ -1,0 +1,26 @@
+{
+  "band_edges_hz": [
+    20.0,
+    200.0,
+    2000.0,
+    20000.0
+  ],
+  "byte_len": 96,
+  "complex_source": false,
+  "data": [
+    -12.0,
+    -6.5,
+    -3.25
+  ],
+  "f_start_hz": 0.0,
+  "f_step_hz": 0.0,
+  "fftshifted": false,
+  "file": "bands_db_edges.glf",
+  "kind": "bands_db",
+  "kind_u8": 2,
+  "overload": false,
+  "seq": "1099511627878",
+  "stats_json": null,
+  "stream_id": 1,
+  "t_ns": "1234567890125"
+}

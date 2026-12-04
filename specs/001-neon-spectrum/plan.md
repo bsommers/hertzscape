@@ -33,7 +33,7 @@ crates/sa-server   axum WS/REST hub, fan-out, backpressure, static web hosting
 crates/sa-render   wgpu renderer: MeshView, Waterfall, Strip, Scope, Constellation; bloom; headless PNG
 crates/sa-wasm     wasm-bindgen wrapper over sa-dsp
 apps/cli           `gridline` binary
-apps/client        winit + wgpu + egui native client
+apps/client        Iced native client (sa-render drawn through iced's wgpu `shader` widget)
 apps/gpui          GPUI desktop app
 web/               Vite + React + three/R3F + lumagrid viewer (npm workspace)
 electron/          Electron main/preload; loads web/ build; spawns `gridline serve`
@@ -80,8 +80,8 @@ pub enum FrameKind { PowerDb, BandsDb, Peaks, TimeSamples, IqPoints }
    and the full test suite need no hardware, no SDR libraries and no network.
 8. **Dependencies are pinned** in Cargo.lock / package-lock.json. lumagrid comes from `~/src/graphics/lumagrid`
    as a `file:` dependency until it is published; its `ChartPlugin` contract is consumed, never forked.
-9. Builds/tests use `CARGO_TARGET_DIR=/datanapps/cargo-target/spectrum-analyzer` (never /tmp). They run on the build host
-   when it is reachable (on 2026-12-03 it was refusing SSH, so local is the fallback).
+9. Builds/tests use `CARGO_TARGET_DIR=/datanapps/cargo-target/spectrum-analyzer` (never /tmp). Heavy builds may run on a
+   remote Linux build host when one is available; the local machine is the fallback.
 10. New helper scripts live in `scripts/` and are documented in `scripts/README.md`.
 
 ## 6. Pre-build exhaustive test matrix
@@ -134,7 +134,7 @@ Tiers: `smoke` `unit` `integration` `system` `perf` `stress` `torture` `security
 | W-04 | a11y | keyboard: cycle views, pause, zoom; each canvas has accessible name | pass | system | web/e2e/a11y.spec.ts |
 | E-01 | system | electron launches, sidecar starts, auto-attaches, quits sidecar on exit | no orphan process | system | electron/tests/launch.spec.ts |
 | E-02 | security | contextIsolation on, nodeIntegration off, CSP set, only allow-listed IPC | asserted | security | electron/tests |
-| C-01 | system | native client `--connect ws://…` and `--source gen` | renders 300 frames, exits 0 (`--frames 300 --headless-check`) | system | apps/client/tests |
+| C-01 | system | Iced native client `--connect ws://…` and `--source gen` | renders 300 frames, exits 0 (`--frames 300 --headless-check`) | system | apps/client/tests |
 | G-01 | system | gpui app opens, receives frames, image-texture path updates ≥ 30 fps | pass | system | apps/gpui/tests (macOS/Linux) |
 | X-01 | uniform | each capability in `surfaces.md` has a test on each surface that claims it | matrix test generates from surfaces.md | smoke | scripts/check_surfaces.py |
 | X-02 | docs | every `docs/diagrams/*.d2` renders with `d2` | exit 0 | smoke | verify.sh |
@@ -166,7 +166,7 @@ wire into `scripts/verify.sh`.
   postprocessing bloom; standalone (WASM + Web Audio + file drop) and attached modes. Tests W-01, W-03, W-04.
 
 **Wave 4**
-- **T9 Rust native client** (needs T5, T7). Test C-01.
+- **T9 Rust native client — Iced** (needs T5, T7). Iced app: controls/panels as Iced widgets styled from tron.json; 3D/2D views drawn by sa-render inside `iced::widget::shader` (shares Iced's wgpu device, so no image copies). Test C-01.
 - **T10 Electron** (needs T7, T8). Tests E-01, E-02.
 - **T11 GPUI app** (needs T5, T7). Test G-01. Risk: GPUI cannot host a wgpu surface, so sa-render
   draws offscreen and hands GPUI an RGBA image each frame. Fallback if that is too slow: lower the 3D pane resolution to 50%.

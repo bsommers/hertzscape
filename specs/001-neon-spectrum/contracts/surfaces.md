@@ -3,7 +3,7 @@
 |---|---|---|---|---|---|---|---|
 | Open source by URI | `--source` | `open` | URL bar + drop | `--source` | menu + drop | picker | `o` |
 | List sources/devices | `sources` | `list_sources` | ✓ | ✓ | ✓ | ✓ | — |
-| Configure FFT/window/avg | flags | `configure` | panel | egui panel | panel | panel | `[ ]` fft size, `w` window |
+| Configure FFT/window/avg | flags | `configure` | panel | Iced panel | panel | panel | `[ ]` fft size, `w` window |
 | Add/remove view (mesh, waterfall, strip, scope, constellation, tunnel) | `--view` | n/a (client side) | ✓ | ✓ | ✓ | ✓ | `1-7`, `x` remove |
 | Multiple meshes bound to streams/bands | `--view mesh3d:stream=1` | `subscribe` | ✓ | ✓ | ✓ | ✓ | `m` add mesh |
 | Pause/resume/seek | `--start/--end` | `pause/resume/seek` | ✓ | ✓ | ✓ | ✓ | `space`, `←/→` |

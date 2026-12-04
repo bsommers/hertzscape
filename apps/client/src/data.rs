@@ -5,7 +5,7 @@
 use futures::channel::mpsc;
 use futures::{SinkExt, Stream, StreamExt};
 use sa_core::{AnalyzerConfig, BandSpec, FrameKind, SourceInfo, SpectrumFrame};
-use sa_proto::{ClientKind, ClientMsg, ServerMsg, StreamState};
+use sa_proto::{ClientKind, ClientMsg, RecordAction, RecordingInfo, ServerMsg, StreamState};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -24,6 +24,13 @@ pub enum Command {
     Pause,
     Resume,
     Seek(f64),
+    /// Ask for the known sources (answered by [`DataEvent::Sources`]).
+    ListSources,
+    /// Start (`true`) or stop raw recording of the current source (answered by
+    /// [`DataEvent::Recording`]). Local mode writes `hertzscape-<ms>.{wav,cf32}` in the working
+    /// directory; WebSocket mode asks the server (`record` control message), which writes into
+    /// its `--record-dir`.
+    Record(bool),
 }
 
 pub type CommandTx = mpsc::UnboundedSender<Command>;
@@ -50,6 +57,22 @@ pub enum DataEvent {
     },
     /// Source reached its end.
     Eof,
+    /// Known sources: generator presets and audio devices (local) or the server's list.
+    Sources(Vec<SourceInfo>),
+    /// Recording state changed: `active`, and a description (file, samples, why it stopped).
+    Recording {
+        active: bool,
+        detail: String,
+    },
+}
+
+/// Status-bar text for a server recording.
+pub fn recording_detail(r: &RecordingInfo) -> String {
+    let mut s = format!("{} · {:.1} s · {} samples", r.file, r.seconds, r.samples);
+    if let Some(m) = &r.message {
+        s.push_str(&format!(" · {m}"));
+    }
+    s
 }
 
 /// Session parameters (hashable: the iced subscription is keyed by it).
@@ -98,11 +121,25 @@ pub fn session(cfg: &SessionCfg) -> futures::stream::BoxStream<'static, DataEven
 // Local mode
 
 pub fn local_stream(uri: String, realtime: bool) -> impl Stream<Item = DataEvent> {
+    let dir = std::env::current_dir().unwrap_or_else(|_| ".".into());
+    local_stream_in(uri, realtime, dir)
+}
+
+/// [`local_stream`] with recordings (`r`) written to `rec_dir`.
+pub fn local_stream_in(
+    uri: String,
+    realtime: bool,
+    rec_dir: std::path::PathBuf,
+) -> impl Stream<Item = DataEvent> {
     let (tx, rx) = mpsc::channel(LOCAL_QUEUE);
     let (ctx, crx) = mpsc::unbounded();
     let spawned = std::thread::Builder::new()
         .name("local-source".into())
-        .spawn(move || LocalWorker::new(tx, crx, realtime).run(uri));
+        .spawn(move || {
+            let mut w = LocalWorker::new(tx, crx, realtime);
+            w.rec_dir = rec_dir;
+            w.run(uri)
+        });
     let first = match spawned {
         Ok(_) => DataEvent::Ready(ctx),
         Err(e) => DataEvent::Error(format!("worker thread: {e}")),
@@ -116,6 +153,74 @@ struct LocalWorker {
     realtime: bool,
     pending_drops: u64,
     cfg: AnalyzerConfig,
+    rec: Option<LocalRec>,
+    /// Directory local recordings are written to.
+    rec_dir: std::path::PathBuf,
+}
+
+struct LocalRec {
+    writer: sa_ingest::record::SampleWriter,
+    path: std::path::PathBuf,
+    fs: f64,
+}
+
+/// Creates `<dir>/hertzscape-<ms>[-k].<ext>` without overwriting anything.
+fn create_local_recording(dir: &std::path::Path, info: &SourceInfo) -> Result<LocalRec, String> {
+    use sa_ingest::record::{RecordFormat, SampleWriter};
+    let fmt = if info.complex {
+        RecordFormat::Cf32
+    } else {
+        RecordFormat::Wav
+    };
+    sa_ingest::record::check_format(fmt, info).map_err(|e| e.to_string())?;
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    for k in 0..100 {
+        let name = if k == 0 {
+            format!("{}-{ms}.{}", crate::BIN_NAME, fmt.extension())
+        } else {
+            format!("{}-{ms}-{k}.{}", crate::BIN_NAME, fmt.extension())
+        };
+        let path = dir.join(name);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(f) => {
+                let writer = SampleWriter::new(f, fmt, info).map_err(|e| e.to_string())?;
+                return Ok(LocalRec {
+                    writer,
+                    path,
+                    fs: info.sample_rate.max(1.0),
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        }
+    }
+    Err("no free recording file name".into())
+}
+
+impl LocalRec {
+    fn finish(self, why: &str) -> DataEvent {
+        let fs = self.fs;
+        let path = self.path;
+        let detail = match self.writer.finish() {
+            Ok(n) => format!(
+                "{} · {:.1} s · {n} samples · {why}",
+                path.display(),
+                n as f64 / fs
+            ),
+            Err(e) => format!("{}: {e}", path.display()),
+        };
+        DataEvent::Recording {
+            active: false,
+            detail,
+        }
+    }
 }
 
 impl LocalWorker {
@@ -130,6 +235,15 @@ impl LocalWorker {
             realtime,
             pending_drops: 0,
             cfg: default_config(),
+            rec: None,
+            rec_dir: ".".into(),
+        }
+    }
+
+    fn stop_recording(&mut self, why: &str) {
+        if let Some(r) = self.rec.take() {
+            let ev = r.finish(why);
+            self.send(ev, false);
         }
     }
 
@@ -192,6 +306,7 @@ impl LocalWorker {
                 match self.crx.try_recv() {
                     Ok(cmd) => match cmd {
                         Command::Open(u) => {
+                            self.stop_recording("source changed");
                             cur = self.open(&u);
                             eof = false;
                             clock = None;
@@ -229,8 +344,43 @@ impl LocalWorker {
                                 }
                             }
                         }
+                        Command::ListSources => {
+                            let items = sa_ingest::list_sources();
+                            self.send(DataEvent::Sources(items), false);
+                        }
+                        Command::Record(true) => {
+                            if let Some(r) = &self.rec {
+                                let d = format!("{}", r.path.display());
+                                self.send(
+                                    DataEvent::Recording {
+                                        active: true,
+                                        detail: d,
+                                    },
+                                    false,
+                                );
+                            } else if let Some((src, _)) = &cur {
+                                let ev = match create_local_recording(&self.rec_dir, src.info()) {
+                                    Ok(r) => {
+                                        let d = format!("{}", r.path.display());
+                                        self.rec = Some(r);
+                                        DataEvent::Recording {
+                                            active: true,
+                                            detail: d,
+                                        }
+                                    }
+                                    Err(e) => DataEvent::Error(format!("record: {e}")),
+                                };
+                                self.send(ev, false);
+                            } else {
+                                self.send(DataEvent::Error("record: no source".into()), false);
+                            }
+                        }
+                        Command::Record(false) => self.stop_recording("stopped"),
                     },
-                    Err(mpsc::TryRecvError::Closed) => return,
+                    Err(mpsc::TryRecvError::Closed) => {
+                        self.stop_recording("closed");
+                        return;
+                    }
                     Err(mpsc::TryRecvError::Empty) => break,
                 }
             }
@@ -244,6 +394,12 @@ impl LocalWorker {
             match src.read(chunk) {
                 Ok(Some(block)) => {
                     let n = block.samples.frames() as f64;
+                    if let Some(r) = &mut self.rec
+                        && let Err(e) = r.writer.write(&block.samples, u64::MAX)
+                    {
+                        let why = format!("write error: {e}");
+                        self.stop_recording(&why);
+                    }
                     let frames = an.push(&block);
                     for f in frames {
                         let droppable = self.realtime;
@@ -265,10 +421,12 @@ impl LocalWorker {
                 }
                 Ok(None) => {
                     eof = true;
+                    self.stop_recording("end of source");
                     self.send(DataEvent::Eof, false);
                 }
                 Err(e) => {
                     eof = true;
+                    self.stop_recording("source error");
                     self.send(DataEvent::Error(format!("source: {e}")), false);
                 }
             }
@@ -285,7 +443,6 @@ pub enum Reaction {
     Event(DataEvent),
     /// Send these control messages (e.g. subscribe after `opened`).
     Reply(Vec<ClientMsg>, Option<DataEvent>),
-    Ignore,
 }
 
 pub fn hello(token: Option<String>) -> ClientMsg {
@@ -318,6 +475,17 @@ pub fn command_msg(c: Command, stream_id: u16) -> ClientMsg {
         Command::Pause => ClientMsg::Pause {},
         Command::Resume => ClientMsg::Resume {},
         Command::Seek(t_s) => ClientMsg::Seek { t_s },
+        Command::ListSources => ClientMsg::ListSources {},
+        Command::Record(start) => ClientMsg::Record {
+            stream_id,
+            action: if start {
+                RecordAction::Start
+            } else {
+                RecordAction::Stop
+            },
+            format: None,
+            max_s: None,
+        },
     }
 }
 
@@ -358,7 +526,11 @@ pub fn handle_text(text: &str, open_pending: bool) -> Reaction {
         ServerMsg::Error { code, message } => {
             Reaction::Event(DataEvent::Error(format!("{code}: {message}")))
         }
-        ServerMsg::Sources { .. } => Reaction::Ignore,
+        ServerMsg::Sources { items } => Reaction::Event(DataEvent::Sources(items)),
+        ServerMsg::Recording { recording } => Reaction::Event(DataEvent::Recording {
+            active: recording.active,
+            detail: recording_detail(&recording),
+        }),
     }
 }
 
@@ -468,7 +640,6 @@ async fn ws_session(
                             }
                             e
                         }
-                        Reaction::Ignore => None,
                     },
                     Some(Ok(Ws::Close(c))) => {
                         return Ok(SessionEnd::Closed(
@@ -564,10 +735,116 @@ mod tests {
             handle_text("not json", false),
             Reaction::Event(DataEvent::Error(_))
         ));
+    }
+
+    // cap:list-sources
+    #[test]
+    fn x01_list_sources_ws_and_local() {
+        assert_eq!(
+            command_msg(Command::ListSources, 0),
+            ClientMsg::ListSources {}
+        );
+        let items = sa_ingest::list_sources();
+        let msg = serde_json::to_string(&ServerMsg::Sources {
+            items: items.clone(),
+        })
+        .unwrap();
         assert!(matches!(
-            handle_text(r#"{"op":"sources","items":[]}"#, false),
-            Reaction::Ignore
+            handle_text(&msg, false),
+            Reaction::Event(DataEvent::Sources(v)) if v == items
         ));
+        // Local mode answers from sa-ingest (generator presets, audio devices with `audio`).
+        let mut s = Box::pin(local_stream("gen:sine".into(), false));
+        futures::executor::block_on(async {
+            let Some(DataEvent::Ready(cmd)) = s.next().await else {
+                panic!("first event must be Ready")
+            };
+            cmd.unbounded_send(Command::ListSources).unwrap();
+            loop {
+                if let Some(DataEvent::Sources(v)) = s.next().await {
+                    assert!(v.iter().any(|i| i.id.starts_with("gen:")));
+                    break;
+                }
+            }
+        });
+    }
+
+    // cap:record
+    #[test]
+    fn x01_record_maps_to_control_and_server_replies() {
+        assert_eq!(
+            command_msg(Command::Record(true), 3),
+            ClientMsg::Record {
+                stream_id: 3,
+                action: RecordAction::Start,
+                format: None,
+                max_s: None
+            }
+        );
+        assert!(matches!(
+            command_msg(Command::Record(false), 3),
+            ClientMsg::Record {
+                action: RecordAction::Stop,
+                ..
+            }
+        ));
+        let r = r#"{"op":"recording","recording":{"stream_ids":[0],"active":false,"file":"hertzscape-s0-1.wav","format":"wav","samples":48000,"seconds":1.0,"bytes":192000,"max_s":600.0,"message":"stopped"}}"#;
+        match handle_text(r, false) {
+            Reaction::Event(DataEvent::Recording { active, detail }) => {
+                assert!(!active);
+                assert!(detail.contains("hertzscape-s0-1.wav") && detail.contains("stopped"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    // cap:record — local mode writes the raw input samples (re-openable as a source).
+    #[test]
+    fn x01_record_local_writes_raw_samples() {
+        let dir = std::env::temp_dir().join(format!("hz-client-rec-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = Box::pin(local_stream_in("gen:sine?f=1000".into(), true, dir.clone()));
+        let detail = futures::executor::block_on(async {
+            let Some(DataEvent::Ready(cmd)) = s.next().await else {
+                panic!("first event must be Ready")
+            };
+            let mut started = false;
+            let mut frames_while_rec = 0;
+            loop {
+                match s.next().await {
+                    Some(DataEvent::Opened(..)) if !started => {
+                        cmd.unbounded_send(Command::Record(true)).unwrap();
+                        started = true;
+                    }
+                    Some(DataEvent::Recording { active: true, .. }) => frames_while_rec = 1,
+                    Some(DataEvent::Frame(_)) if frames_while_rec > 0 => {
+                        frames_while_rec += 1;
+                        if frames_while_rec == 20 {
+                            cmd.unbounded_send(Command::Record(false)).unwrap();
+                        }
+                    }
+                    Some(DataEvent::Recording {
+                        active: false,
+                        detail,
+                    }) => break detail,
+                    Some(DataEvent::Error(e)) => panic!("{e}"),
+                    Some(_) => {}
+                    None => panic!("stream ended"),
+                }
+            }
+        });
+        assert!(detail.contains("stopped"), "{detail}");
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        assert_eq!(files[0].extension().unwrap(), "wav");
+        let mut src = sa_ingest::open_source(&format!("file:{}", files[0].display())).unwrap();
+        assert_eq!(src.info().sample_rate, 48_000.0);
+        assert!(src.read(256).unwrap().is_some());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     // cap:transport

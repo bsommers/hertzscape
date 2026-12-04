@@ -10,7 +10,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use sa_core::limits::MAX_WS_MESSAGE;
 use sa_core::{AnalyzerConfig, FrameKind, SourceInfo};
-use sa_proto::{ServerMsg, StreamState};
+use sa_proto::{RecordAction, RecordFormat, RecordingInfo, ServerMsg, StreamState};
 use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
@@ -37,6 +37,7 @@ pub(crate) fn router(cfg: ServerConfig, hub: Hub) -> Router {
         .route("/api/schema", get(schema))
         .route("/api/snapshot", get(snapshot))
         .route("/api/pipeline.d2", get(pipeline))
+        .route("/api/record", post(record).get(recordings))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
     let mut app = Router::new()
         .merge(api)
@@ -120,6 +121,7 @@ fn hub_err(e: HubError) -> Response {
         HubError::UnknownStream(_) => StatusCode::NOT_FOUND,
         HubError::Forbidden(_) => StatusCode::FORBIDDEN,
         HubError::StreamIdsExhausted | HubError::ShuttingDown => StatusCode::SERVICE_UNAVAILABLE,
+        HubError::NotRecording(_) => StatusCode::CONFLICT,
         _ => StatusCode::BAD_REQUEST,
     };
     api_err(status, e.code(), &e.to_string())
@@ -271,4 +273,58 @@ async fn pipeline(State(app): State<AppState>) -> Response {
         crate::d2::pipeline_d2(&app.hub.pipeline()),
     )
         .into_response()
+}
+
+/// Body of `POST /api/record`: the `record` control message without `op`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordReq {
+    stream_id: u16,
+    action: RecordAction,
+    #[serde(default)]
+    format: Option<RecordFormat>,
+    #[serde(default)]
+    max_s: Option<f64>,
+}
+
+/// Shared by `POST /api/record` and the `record` control message (blocking: creates files).
+pub(crate) fn do_record(
+    hub: &Hub,
+    stream_id: u16,
+    action: RecordAction,
+    format: Option<RecordFormat>,
+    max_s: Option<f64>,
+) -> Result<RecordingInfo, HubError> {
+    match action {
+        RecordAction::Start => hub.record_start(stream_id, format, max_s),
+        RecordAction::Stop => hub.record_stop(stream_id),
+    }
+}
+
+async fn record(State(app): State<AppState>, Json(req): Json<RecordReq>) -> Response {
+    let hub = app.hub.clone();
+    let r = tokio::task::spawn_blocking(move || {
+        do_record(&hub, req.stream_id, req.action, req.format, req.max_s)
+    })
+    .await;
+    match r {
+        Ok(Ok(recording)) => Json(ServerMsg::Recording { recording }).into_response(),
+        Ok(Err(e)) => hub_err(e),
+        Err(e) => api_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            &e.to_string(),
+        ),
+    }
+}
+
+#[derive(Serialize)]
+struct RecordingsBody {
+    recordings: Vec<RecordingInfo>,
+}
+
+async fn recordings(State(app): State<AppState>) -> Json<RecordingsBody> {
+    Json(RecordingsBody {
+        recordings: app.hub.recordings(),
+    })
 }

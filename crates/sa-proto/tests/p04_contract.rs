@@ -68,6 +68,8 @@ fn p04_client_messages_parse() {
         r#"{"op":"pause"}"#,
         r#"{"op":"resume"}"#,
         r#"{"op":"seek","t_s":12.5}"#,
+        r#"{"op":"record","stream_id":0,"action":"start","format":"wav","max_s":10.0}"#,
+        r#"{"op":"record","stream_id":1,"action":"stop"}"#,
     ];
     for c in cases {
         let m = parse_client(c).unwrap_or_else(|e| panic!("{c}: {e}"));
@@ -95,6 +97,8 @@ fn p04_client_rejects_unknown_fields_and_ops() {
         r#"{"op":"pause","extra":1}"#,
         r#"{"op":"open","uri":"x","evil":true}"#,
         r#"{"op":"nope"}"#,
+        r#"{"op":"record","stream_id":0,"action":"start","path":"/etc/passwd"}"#,
+        r#"{"op":"record","stream_id":0,"action":"start","format":"mp3"}"#,
         r#"{"uri":"x"}"#,
         r#"{"op":"hello","token":"t","client":"netscape","version":"1"}"#,
         "not json",

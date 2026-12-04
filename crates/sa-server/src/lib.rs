@@ -20,7 +20,9 @@ use std::time::Duration;
 
 pub use d2::{ClientDesc, PipelineDesc, SourceDesc, pipeline_d2};
 pub use http::FrameJson;
-pub use hub::{ClientStatus, Hub, HubError, HubOptions, Opened, Pacing, SourceStatus};
+pub use hub::{
+    ClientStatus, Hub, HubError, HubOptions, Opened, Pacing, RecordPolicy, SourceStatus,
+};
 
 /// Server settings. `Default` binds 127.0.0.1:7878 with no token.
 #[derive(Clone, Debug)]

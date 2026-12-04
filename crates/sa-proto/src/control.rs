@@ -55,6 +55,58 @@ pub enum ClientMsg {
     Seek {
         t_s: f64,
     },
+    /// Start or stop recording the raw input samples of the source behind `stream_id` into the
+    /// server's record directory (`hertzscape serve --record-dir`). The server picks the file
+    /// name. Answered by `recording`. Same body (minus `op`) as `POST /api/record`.
+    Record {
+        stream_id: u16,
+        action: RecordAction,
+        /// File format; default `wav` for real sources, `cf32` for complex (IQ) sources.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        format: Option<RecordFormat>,
+        /// Stop automatically after this many seconds (capped by the server's limit).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_s: Option<f64>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordAction {
+    Start,
+    Stop,
+}
+
+/// Raw-sample file format: `cf32` = interleaved little-endian f32 I/Q; `wav` = 32-bit float WAV.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordFormat {
+    Cf32,
+    Wav,
+}
+
+/// State of one server-side recording (reply to `record`, `GET /api/record`, `/api/status`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingInfo {
+    /// Streams of the recorded source (all of its channels are recorded).
+    pub stream_ids: Vec<u16>,
+    /// `true` while samples are still being written.
+    pub active: bool,
+    /// File name inside the server's record directory (never a path).
+    pub file: String,
+    pub format: RecordFormat,
+    /// Sample frames (per channel) written so far.
+    pub samples: u64,
+    pub seconds: f64,
+    /// Payload bytes written so far (excluding any header).
+    pub bytes: u64,
+    /// Effective duration cap in seconds.
+    pub max_s: f64,
+    /// Why the recording stopped (`stopped`, `max duration`, `max size`, `end of stream`, an
+    /// I/O error, ...). Absent while active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// Stream state reported by `status`.
@@ -87,6 +139,10 @@ pub enum ServerMsg {
         message: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stats: Option<AnalyzerStats>,
+    },
+    /// Reply to `record`; also broadcast when a recording stops on its own (cap, end of stream).
+    Recording {
+        recording: RecordingInfo,
     },
     /// `code` is a stable snake_case identifier (e.g. `bad_request`, `unauthorized`, `limit`).
     Error {

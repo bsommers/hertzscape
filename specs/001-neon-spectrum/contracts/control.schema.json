@@ -461,6 +461,51 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "description": "Start or stop recording the raw input samples of the source behind `stream_id` into the server's record directory (`hertzscape serve --record-dir`). The server picks the file name. Answered by `recording`. Same body (minus `op`) as `POST /api/record`.",
+          "type": "object",
+          "required": [
+            "action",
+            "op",
+            "stream_id"
+          ],
+          "properties": {
+            "action": {
+              "$ref": "#/definitions/RecordAction"
+            },
+            "format": {
+              "description": "File format; default `wav` for real sources, `cf32` for complex (IQ) sources.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RecordFormat"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_s": {
+              "description": "Stop automatically after this many seconds (capped by the server's limit).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "record"
+              ]
+            },
+            "stream_id": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -473,6 +518,86 @@
         "time_samples",
         "iq_points"
       ]
+    },
+    "RecordAction": {
+      "type": "string",
+      "enum": [
+        "start",
+        "stop"
+      ]
+    },
+    "RecordFormat": {
+      "description": "Raw-sample file format: `cf32` = interleaved little-endian f32 I/Q; `wav` = 32-bit float WAV.",
+      "type": "string",
+      "enum": [
+        "cf32",
+        "wav"
+      ]
+    },
+    "RecordingInfo": {
+      "description": "State of one server-side recording (reply to `record`, `GET /api/record`, `/api/status`).",
+      "type": "object",
+      "required": [
+        "active",
+        "bytes",
+        "file",
+        "format",
+        "max_s",
+        "samples",
+        "seconds",
+        "stream_ids"
+      ],
+      "properties": {
+        "active": {
+          "description": "`true` while samples are still being written.",
+          "type": "boolean"
+        },
+        "bytes": {
+          "description": "Payload bytes written so far (excluding any header).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "file": {
+          "description": "File name inside the server's record directory (never a path).",
+          "type": "string"
+        },
+        "format": {
+          "$ref": "#/definitions/RecordFormat"
+        },
+        "max_s": {
+          "description": "Effective duration cap in seconds.",
+          "type": "number",
+          "format": "double"
+        },
+        "message": {
+          "description": "Why the recording stopped (`stopped`, `max duration`, `max size`, `end of stream`, an I/O error, ...). Absent while active.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "samples": {
+          "description": "Sample frames (per channel) written so far.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "seconds": {
+          "type": "number",
+          "format": "double"
+        },
+        "stream_ids": {
+          "description": "Streams of the recorded source (all of its channels are recorded).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "ServerMsg": {
       "description": "Server → client.",
@@ -577,6 +702,26 @@
                   "type": "null"
                 }
               ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Reply to `record`; also broadcast when a recording stops on its own (cap, end of stream).",
+          "type": "object",
+          "required": [
+            "op",
+            "recording"
+          ],
+          "properties": {
+            "op": {
+              "type": "string",
+              "enum": [
+                "recording"
+              ]
+            },
+            "recording": {
+              "$ref": "#/definitions/RecordingInfo"
             }
           },
           "additionalProperties": false

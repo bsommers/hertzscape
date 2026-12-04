@@ -29,8 +29,33 @@ Client → server:
 - `{"op":"configure","stream_id":0,"config":AnalyzerConfig}` (idempotent)
 - `{"op":"subscribe","stream_ids":[0],"kinds":["power_db","bands_db"],"max_bins":2048}` (server decimates with max-hold)
 - `{"op":"pause"|"resume"|"seek","t_s":12.5}`
-Server → client: `{"op":"status","state":"running|paused|eof|error","message":…,"stats":{…}}`, `{"op":"error","code":"…","message":…}`.
-REST mirror: `GET /api/sources`, `POST /api/open`, `POST /api/configure`, `GET /api/status`, `GET /api/schema`.
+- `{"op":"record","stream_id":0,"action":"start"|"stop","format":"wav"|"cf32","max_s":10}` → `{"op":"recording","recording":RecordingInfo}` (G1)
+Server → client: `{"op":"status","state":"running|paused|eof|error","message":…,"stats":{…}}`, `{"op":"error","code":"…","message":…}`,
+`{"op":"recording","recording":RecordingInfo}` (reply to `record`; also broadcast when a recording stops on its own).
+REST mirror: `GET /api/sources`, `POST /api/open`, `POST /api/configure`, `GET /api/status`, `GET /api/schema`,
+`GET /api/snapshot?stream=N`, `GET /api/pipeline.d2`, `POST /api/record`, `GET /api/record`.
+
+## As-built: server-side raw recording (G1, 2026-12-04)
+- `POST /api/record` body = the `record` message without `op` (`{"stream_id":0,"action":"start"}`; `format`, `max_s`
+  optional; unknown fields such as `path`/`file` are rejected with 4xx). Reply: `{"op":"recording","recording":RecordingInfo}`.
+  `GET /api/record` → `{"recordings":[RecordingInfo…]}` (active or last finished, one per source); `/api/status` sources
+  carry `recording` too.
+- `RecordingInfo` = `{stream_ids, active, file, format, samples, seconds, bytes, max_s, message?}`. `file` is a bare
+  name inside the server's record dir, never a path. `samples` counts sample frames per channel. `message` (once
+  stopped): `stopped`, `max duration`, `max size`, `end of stream`, `source stopped`, `write error: …`.
+- What is recorded: the raw input samples of the source behind `stream_id`, all of its channels (`wav` = 32-bit float,
+  one channel per source channel, I/Q as two channels; `cf32` = interleaved LE f32 I/Q, real mono only). Default
+  format: `wav` for real sources, `cf32` for complex. Writer: `sa_ingest::record::SampleWriter` (shared with
+  `hertzscape record` and the Iced client's local `r`).
+- `start` is idempotent (an active recording is returned as is); `stop` of a finished recording returns its final
+  state; `stop` with none ever → 409 `not_recording`. Unknown stream → 404 `unknown_stream`.
+- Security: off unless `hertzscape serve --record-dir DIR` (canonicalized at start; 403 `forbidden` otherwise) and
+  always off on an unauthenticated LAN bind (`--insecure-lan` without token). File names are generated
+  (`hertzscape-s<stream>-<unix_ms>[-k].<ext>`), created with `create_new` (no overwrite, no symlink follow), mode 0600.
+  No client-supplied path or name exists in the API. Caps: `max_s` clamped to `--record-max-s` (default 600 s),
+  payload ≤ `--record-max-mib` (default 1024 MiB; WAV also ≤ 4 GiB), ≤ 4 concurrent recordings (one per source).
+  The route sits behind the same bearer-token middleware as every `/api` route; WS `record` requires `hello` auth.
+
 
 ## As-built clarifications (T2, 2026-12-03)
 - Effective max values per frame = 262132 (48-byte header + 4n must fit the 1 MiB message cap); `MAX_FRAME_VALUES` (262144) is the pre-check, the byte cap is final.

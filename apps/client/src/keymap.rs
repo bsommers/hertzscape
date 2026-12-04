@@ -19,6 +19,8 @@ pub enum Action {
     /// `z` / `Z`: zoom FFT in (halve span, first press centres on the strongest peak) / out.
     ZoomIn,
     ZoomOut,
+    /// `r`: start/stop raw recording of the current source.
+    ToggleRecord,
 }
 
 /// Seek step for `←` / `→` (seconds).
@@ -58,6 +60,7 @@ pub fn action_for(key: &Key, mods: Modifiers) -> Option<Action> {
                 'a' => Some(Action::CycleAveraging),
                 's' => Some(Action::Snapshot),
                 'o' => Some(Action::OpenSource),
+                'r' => Some(Action::ToggleRecord),
                 _ => None,
             }
         }
@@ -66,7 +69,7 @@ pub fn action_for(key: &Key, mods: Modifiers) -> Option<Action> {
 }
 
 /// One-line help shown in the status bar.
-pub const HELP: &str = "SPACE pause · 1-7 view · m mesh · x close · [ ] fft · w win · z/Z zoom · p pal · s snap · o open";
+pub const HELP: &str = "SPACE pause · 1-7 view · m mesh · x close · [ ] fft · w win · z/Z zoom · p pal · s snap · r rec · o open";
 
 #[cfg(test)]
 mod tests {
@@ -95,6 +98,8 @@ mod tests {
         assert_eq!(ch("W"), Some(Action::CycleWindow));
         assert_eq!(ch("s"), Some(Action::Snapshot));
         assert_eq!(ch("o"), Some(Action::OpenSource));
+        // cap:record
+        assert_eq!(ch("r"), Some(Action::ToggleRecord));
         // cap:zoom (T14)
         assert_eq!(ch("z"), Some(Action::ZoomIn));
         assert_eq!(ch("Z"), Some(Action::ZoomOut));

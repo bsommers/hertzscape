@@ -24,6 +24,7 @@ pub mod file;
 pub mod generator;
 pub mod net;
 pub mod raw;
+pub mod record;
 pub mod sigmf;
 pub mod uri;
 pub mod wav;

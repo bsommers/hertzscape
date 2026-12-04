@@ -275,6 +275,23 @@ async fn handle(app: &AppState, q: &Arc<ClientQueue>, text: &str) {
             Ok(()) => return,
             Err(e) => err_msg(e.code(), e.to_string()),
         },
+        ClientMsg::Record {
+            stream_id,
+            action,
+            format,
+            max_s,
+        } => {
+            let h = hub.clone();
+            match tokio::task::spawn_blocking(move || {
+                crate::http::do_record(&h, stream_id, action, format, max_s)
+            })
+            .await
+            {
+                Ok(Ok(recording)) => ServerMsg::Recording { recording },
+                Ok(Err(e)) => err_msg(e.code(), e.to_string()),
+                Err(e) => err_msg("internal", e.to_string()),
+            }
+        }
     };
     q.push_ctrl(&reply);
 }

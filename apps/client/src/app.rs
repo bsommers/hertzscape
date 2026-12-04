@@ -21,6 +21,22 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const SOURCE_INPUT_ID: &str = "source-input";
+
+/// One entry of the source picker (surfaces.md "List sources/devices").
+#[derive(Clone, Debug, PartialEq)]
+pub struct SourceChoice(pub SourceInfo);
+
+impl fmt::Display for SourceChoice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let i = &self.0;
+        let shape = if i.complex {
+            "iq".to_string()
+        } else {
+            format!("{}ch", i.channels)
+        };
+        write!(f, "{} · {:?} · {shape}", i.id, i.kind)
+    }
+}
 pub const FFT_SIZES: [u32; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,6 +126,8 @@ pub enum Message {
     ClosePane(pane_grid::Pane),
     SourceInput(String),
     OpenSource,
+    /// Picked from the source list: open it.
+    PickSource(SourceChoice),
     Fft(u32),
     Win(WinChoice),
     Avg(AvgChoice),
@@ -143,6 +161,10 @@ pub struct App {
     paused: bool,
     source: Option<SourceInfo>,
     source_input: String,
+    /// Known sources for the picker (from the session's `ListSources`).
+    sources: Vec<SourceChoice>,
+    /// A raw recording is running (state reported by the session).
+    recording: bool,
     conn: String,
     notice: Option<(String, Instant)>,
     ui_fps: RateMeter,
@@ -175,6 +197,8 @@ impl App {
             paused: false,
             source: None,
             source_input,
+            sources: Vec::new(),
+            recording: false,
             conn,
             notice: None,
             ui_fps: RateMeter::default(),
@@ -388,6 +412,13 @@ impl App {
                 }
             }
             Action::Snapshot => return self.snapshot(),
+            Action::ToggleRecord => {
+                if self.source.is_none() {
+                    self.notify("record: no source open");
+                } else {
+                    self.send(Command::Record(!self.recording));
+                }
+            }
             Action::OpenSource => return iced::widget::operation::focus(SOURCE_INPUT_ID),
             Action::Seek(dt) => {
                 let seekable = self.source.as_ref().is_some_and(|s| s.seekable);
@@ -430,6 +461,7 @@ impl App {
                     if self.paused {
                         self.send(Command::Pause);
                     }
+                    self.send(Command::ListSources);
                 }
                 DataEvent::Connected(s) => self.conn = format!("online · {s}"),
                 DataEvent::Opened(info, ids) => {
@@ -474,6 +506,17 @@ impl App {
                         format!("offline · retry {:.1}s · {reason}", retry_in.as_secs_f32());
                 }
                 DataEvent::Eof => self.notify("end of source"),
+                DataEvent::Sources(items) => {
+                    self.sources = items.into_iter().map(SourceChoice).collect();
+                }
+                DataEvent::Recording { active, detail } => {
+                    self.recording = active;
+                    self.notify(if active {
+                        format!("recording {detail}")
+                    } else {
+                        format!("recorded {detail}")
+                    });
+                }
             },
             Message::Key(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                 if let Some(a) = keymap::action_for(&key, modifiers) {
@@ -510,6 +553,10 @@ impl App {
             Message::PaneDragged(_) => {}
             Message::ClosePane(p) => self.close(p),
             Message::SourceInput(s) => self.source_input = s,
+            Message::PickSource(c) => {
+                self.source_input = c.0.id.clone();
+                self.send(Command::Open(c.0.id));
+            }
             Message::OpenSource => {
                 let uri = self.source_input.trim().to_string();
                 if !uri.is_empty() {
@@ -569,6 +616,30 @@ impl App {
             .on_press(Message::OpenSource)
             .padding([4, 10])
             .style(style::neon_button(c.cyan));
+        let picker = pick_list(
+            self.sources.clone(),
+            None::<SourceChoice>,
+            Message::PickSource,
+        )
+        .placeholder("sources")
+        .text_size(12)
+        .padding([3, 6])
+        .style(style::pick);
+        let rec = button(
+            text(if self.recording {
+                "■ STOP"
+            } else {
+                "● REC"
+            })
+            .size(11),
+        )
+        .on_press(Message::Act(Action::ToggleRecord))
+        .padding([4, 10])
+        .style(style::neon_button(if self.recording {
+            c.magenta
+        } else {
+            c.amber
+        }));
         let lbl = |s: &'static str| text(s).size(10).color(c.muted);
         let fft = pick_list(FFT_SIZES, Some(self.cfg.fft_size), Message::Fft)
             .text_size(12)
@@ -611,6 +682,7 @@ impl App {
                 space::horizontal().width(12),
                 src,
                 open,
+                picker,
                 space::horizontal().width(8),
                 lbl("FFT"),
                 fft,
@@ -621,6 +693,7 @@ impl App {
                 lbl("PAL"),
                 pal,
                 pause,
+                rec,
             ]
             .spacing(8)
             .align_y(iced::Center),
@@ -878,7 +951,10 @@ mod tests {
     #[test]
     fn x01_iced_panel_pick_lists_send_configure() {
         let (mut app, mut rx) = app();
-        assert!(matches!(sent(&mut rx)[..], [Command::Configure(_)]));
+        assert!(matches!(
+            sent(&mut rx)[..],
+            [Command::Configure(_), Command::ListSources]
+        ));
         let _ = app.update(Message::Fft(1024));
         assert!(
             matches!(&sent(&mut rx)[..], [Command::Configure(c)] if c.fft_size == 1024),
@@ -1001,5 +1077,45 @@ mod tests {
             "size mismatch is an error"
         );
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    // cap:list-sources
+    #[test]
+    fn x01_source_picker_lists_and_opens() {
+        let (mut app, mut rx) = app();
+        assert!(sent(&mut rx).contains(&Command::ListSources));
+        let items = sa_ingest::list_sources();
+        assert!(!items.is_empty());
+        let _ = app.update(Message::Data(DataEvent::Sources(items.clone())));
+        assert_eq!(app.sources.len(), items.len());
+        assert!(app.sources[0].to_string().starts_with(&items[0].id));
+        let _ = app.update(Message::PickSource(app.sources[1].clone()));
+        assert_eq!(sent(&mut rx), vec![Command::Open(items[1].id.clone())]);
+        assert_eq!(app.source_input, items[1].id);
+    }
+
+    // cap:record
+    #[test]
+    fn x01_record_key_toggles_session_recording() {
+        let (mut app, mut rx) = app();
+        sent(&mut rx);
+        let _ = app.update(Message::Act(Action::ToggleRecord));
+        assert!(sent(&mut rx).is_empty(), "no source yet: nothing to record");
+        let info = sa_ingest::list_sources().remove(0);
+        let _ = app.update(Message::Data(DataEvent::Opened(info, vec![0])));
+        sent(&mut rx);
+        let _ = app.update(Message::Act(Action::ToggleRecord));
+        assert_eq!(sent(&mut rx), vec![Command::Record(true)]);
+        let _ = app.update(Message::Data(DataEvent::Recording {
+            active: true,
+            detail: "x.wav".into(),
+        }));
+        let _ = app.update(Message::Act(Action::ToggleRecord));
+        assert_eq!(sent(&mut rx), vec![Command::Record(false)]);
+        let _ = app.update(Message::Data(DataEvent::Recording {
+            active: false,
+            detail: "x.wav".into(),
+        }));
+        assert!(!app.recording);
     }
 }

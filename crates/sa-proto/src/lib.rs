@@ -10,7 +10,8 @@ pub mod fixtures;
 mod frame;
 
 pub use control::{
-    ClientKind, ClientMsg, ControlError, ServerMsg, StreamState, control_schema_json, parse_client,
+    ClientKind, ClientMsg, ControlError, RecordAction, RecordFormat, RecordingInfo, ServerMsg,
+    StreamState, control_schema_json, parse_client,
 };
 pub use frame::{
     DecodeError, Decoded, EncodeError, FLAG_COMPLEX, FLAG_FFTSHIFTED, FLAG_TLVS, HEADER_LEN, MAGIC,

@@ -4,5 +4,27 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = []
+# Live sound-card capture via cpal (needs libasound headers on Linux).
+audio = ["dep:cpal", "dep:rtrb"]
+# SoapySDR hardware (needs libSoapySDR). Off by default.
+sdr = ["dep:soapysdr", "dep:num-complex"]
+# Exposes `testutil` (fake rtl_tcp server) to integration tests and downstream crates.
+test-util = []
+
 [dependencies]
 sa-core.workspace = true
+serde_json.workspace = true
+symphonia = { version = "0.5.5", default-features = false, features = ["wav", "flac", "pcm"] }
+rand_chacha = "0.9"
+rand_core = "0.9"
+cpal = { version = "0.15.3", optional = true }
+rtrb = { version = "0.3", optional = true }
+soapysdr = { version = "0.4", optional = true }
+num-complex = { workspace = true, optional = true }
+
+[dev-dependencies]
+sa-ingest = { path = ".", features = ["test-util"] }
+proptest.workspace = true
+tempfile = "3"

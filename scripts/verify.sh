@@ -24,7 +24,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 # smoke
 tier smoke-fmt cargo fmt --all -- --check
 tier smoke-build cargo build --workspace --quiet
-tier smoke-d2 bash -c 'for f in docs/diagrams/*.d2; do d2 "$f" "${f%.d2}.svg" >/dev/null 2>&1 || { echo "d2 failed: $f"; exit 1; }; done'
+have d2 && tier smoke-d2 bash -c 'for f in docs/diagrams/*.d2; do d2 "$f" "${f%.d2}.svg" >/dev/null 2>&1 || { echo "d2 failed: $f"; exit 1; }; done'
 [[ -x scripts/check_generated.sh ]] && tier smoke-generated scripts/check_generated.sh
 # unit + security (Rust tests are tagged by test-file/module names)
 tier unit cargo test --workspace --quiet

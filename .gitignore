@@ -3,3 +3,10 @@ node_modules/
 dist/
 .tracker/status.json.lock
 *.log
+.tracker/events/
+.tracker/checks/
+.tracker/bridge.cursor
+.tracker/*.lock
+.tracker/loc-history.json
+.tracker/recording-snapshots.jsonl
+.tracker/index.html

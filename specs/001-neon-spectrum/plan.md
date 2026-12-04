@@ -1,4 +1,4 @@
-# Implementation Plan: GRIDLINE neon spectrum analyzer
+# Implementation Plan: Hertzscape neon spectrum analyzer
 
 ## 1. Goal
 Ship a Rust DSP core plus streaming server and four front-ends (web, native Rust, Electron, GPUI).
@@ -32,11 +32,11 @@ crates/sa-proto    binary SpectrumFrame codec + control JSON (serde) + JSON Sche
 crates/sa-server   axum WS/REST hub, fan-out, backpressure, static web hosting
 crates/sa-render   wgpu renderer: MeshView, Waterfall, Strip, Scope, Constellation; bloom; headless PNG
 crates/sa-wasm     wasm-bindgen wrapper over sa-dsp
-apps/cli           `gridline` binary
+apps/cli           `hertzscape` binary
 apps/client        Iced native client (sa-render drawn through iced's wgpu `shader` widget)
 apps/gpui          GPUI desktop app
 web/               Vite + React + three/R3F + lumagrid viewer (npm workspace)
-electron/          Electron main/preload; loads web/ build; spawns `gridline serve`
+electron/          Electron main/preload; loads web/ build; spawns `hertzscape serve`
 shaders/           *.wgsl (single source) → build.rs/naga → web/src/gen/*.glsl
 theme/tron.json    palette + glow tokens (single source)
 docs/diagrams/     *.d2 → *.svg (rendered in verify)
@@ -129,7 +129,7 @@ Tiers: `smoke` `unit` `integration` `system` `perf` `stress` `torture` `security
 | R-03 | contract | naga WGSL→GLSL generated files up to date & compile in headless Chromium | no diff; no shader errors | smoke/integration | verify.sh + playwright |
 | R-04 | perf | 4 meshes × 2048 × 256 rows | p95 frame ≤ 16.7 ms (headless, timestamp queries) | perf | benches/render.rs |
 | W-01 | system | web viewer standalone: drop WAV → mesh + waterfall visible | Playwright screenshot matches ±3% | visual | web/e2e/file.spec.ts |
-| W-02 | system | web attached to `gridline serve --source gen` | live frames, seq increasing, fps ≥ 50 | system | web/e2e/live.spec.ts |
+| W-02 | system | web attached to `hertzscape serve --source gen` | live frames, seq increasing, fps ≥ 50 | system | web/e2e/live.spec.ts |
 | W-03 | contract | lumagrid conformance kit on `neonMeshPlugin`, `waterfallPlugin`, `stripPlugin` | 8/8 checks pass | unit | web/src/plugins/*.test.tsx |
 | W-04 | a11y | keyboard: cycle views, pause, zoom; each canvas has accessible name | pass | system | web/e2e/a11y.spec.ts |
 | E-01 | system | electron launches, sidecar starts, auto-attaches, quits sidecar on exit | no orphan process | system | electron/tests/launch.spec.ts |
@@ -160,7 +160,7 @@ wire into `scripts/verify.sh`.
 - **T6 sa-wasm + web proto/decoder** (needs T1, T2). Tests D-11, P-05.
 
 **Wave 3**
-- **T7 sa-server + `gridline` CLI** (needs T2, T4). `serve`, `analyze`, `sources`, `record`, `pipeline --emit d2`. Tests S-01..S-06, I-12.
+- **T7 sa-server + `hertzscape` CLI** (needs T2, T4). `serve`, `analyze`, `sources`, `record`, `pipeline --emit d2`. Tests S-01..S-06, I-12.
 - **T8 Web viewer** (needs T3, T6). Views as lumagrid `ChartPlugin`s (`neonMesh`, `waterfall`, `strip`,
   `scope`, `constellation`, `peakTable`, `bandHeatmap` via native lumagrid heatmap); `tron` ThemeDefinition from tron.json;
   postprocessing bloom; standalone (WASM + Web Audio + file drop) and attached modes. Tests W-01, W-03, W-04.

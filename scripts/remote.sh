@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Run a command on the remote Linux build host, falling back to local.
-# Host comes from $GRIDLINE_BUILD_HOST (set outside the repo); unset → run locally.
+# Host comes from $HERTZSCAPE_BUILD_HOST (legacy GRIDLINE_BUILD_HOST also accepted) (set outside the repo); unset → run locally.
 # Usage: scripts/remote.sh <command...>     e.g. scripts/remote.sh cargo test --workspace
 set -uo pipefail
 cd "$(dirname "$0")/.."
-H="${GRIDLINE_BUILD_HOST:-}"
+H="${HERTZSCAPE_BUILD_HOST:-${GRIDLINE_BUILD_HOST:-}}"
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=8)
 if [[ -n "$H" ]] && "${SSH[@]}" "$H" true 2>/dev/null; then
-  RD="${GRIDLINE_REMOTE_DIR:-spectrum-analyzer-sync}"; RDIR="~/src/$RD"
+  RD="${HERTZSCAPE_REMOTE_DIR:-${GRIDLINE_REMOTE_DIR:-spectrum-analyzer-sync}}"; RDIR="~/src/$RD"
   rsync -a --delete --exclude .git --exclude target --exclude node_modules --exclude .tracker \
     --exclude out --exclude dist --exclude 'web/src/wasm/pkg' ./ "$H:src/$RD/" || exit 3
   echo "[remote.sh] running on $H: $*" >&2

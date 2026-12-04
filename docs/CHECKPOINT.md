@@ -6,3 +6,5 @@
 - Added T13 (f64 precision, wire v1.1 TLV 4) and T14 (zoom FFT), after T7; plan §10. scripts/tracker_add.py adds/retitles tracker tasks.
   W3 = T9 Iced client (T5,T7), T10 electron (T7,T8), T11 gpui (T5,T7). W4 = T12 integration.
 - Remote build host refused SSH; building locally with CARGO_TARGET_DIR=/datanapps/cargo-target/spectrum-analyzer.
+- 2026-12-03 later: T1–T4 done+committed (efcbc16). T5 render, T6 wasm, T7 server+CLI running. Builds go to the remote host via `HERTZSCAPE_BUILD_HOST=<host> HERTZSCAPE_REMOTE_DIR=sync-<task> scripts/remote.sh …` (GPU/browser tests local).
+- Dashboards (LAN): build-tracker :8791 (`serve.py`), gantt-swarm-tracker :4797 (`~/src/tools/gantt-swarm-tracker/bin/serve.mjs --root . --host 0.0.0.0 --port 4797`), fed by `scripts/gantt_bridge.py` (background). Port 4780 is another project's tracker.

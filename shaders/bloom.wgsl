@@ -1,4 +1,4 @@
-// bloom.wgsl — HDR post: bright pass, dual-kawase blur, ACES composite + scanlines/grain/CA (GRIDLINE).
+// bloom.wgsl — HDR post: bright pass, dual-kawase blur, ACES composite + scanlines/grain/CA (Hertzscape).
 // Bind groups:
 //   @group(0) @binding(0) uniform Globals            (shared, 128 B; exposure, glow, time, uv_flip)
 //   @group(1) @binding(0) uniform BloomParams        (48 B)
@@ -9,7 +9,7 @@
 // Entry points: vs_fullscreen (vertex); fs_bright, fs_down, fs_up, fs_composite (fragment).
 // Chain: scene -> fs_bright (1/2 res) -> fs_down xN -> fs_up xN -> fs_composite (to the surface).
 //   `texel` must be 1 / size of the texture bound as src_tex for each pass.
-// Shared per-frame uniform. Identical in every GRIDLINE shader (checked by sa-shaders tests).
+// Shared per-frame uniform. Identical in every Hertzscape shader (checked by sa-shaders tests).
 // std140-compatible layout, 128 bytes:
 //   0 view_proj  64 camera_pos  80 fog_color  92 fog_density  96 resolution
 // 104 time  108 glow  112 energy  116 exposure  120 uv_flip  124 _pad0

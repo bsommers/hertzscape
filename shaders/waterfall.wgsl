@@ -1,4 +1,4 @@
-// waterfall.wgsl — 2D scrolling spectrogram from the history ring + palette (GRIDLINE).
+// waterfall.wgsl — 2D scrolling spectrogram from the history ring + palette (Hertzscape).
 // Bind groups:
 //   @group(0) @binding(0) uniform Globals             (shared, 128 B)
 //   @group(1) @binding(0) uniform WaterfallParams     (48 B)
@@ -10,7 +10,7 @@
 // Entry points: vs_main (vertex), fs_main (fragment).
 // Layout: x = frequency bin (left = bin 0), y = time (top = newest), scrolling down with
 //   sub-row interpolation via `scroll_frac`. Output: opaque HDR rgb.
-// Shared per-frame uniform. Identical in every GRIDLINE shader (checked by sa-shaders tests).
+// Shared per-frame uniform. Identical in every Hertzscape shader (checked by sa-shaders tests).
 // std140-compatible layout, 128 bytes:
 //   0 view_proj  64 camera_pos  80 fog_color  92 fog_density  96 resolution
 // 104 time  108 glow  112 energy  116 exposure  120 uv_flip  124 _pad0

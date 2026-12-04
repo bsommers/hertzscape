@@ -14,7 +14,7 @@ pub struct SigmfMeta {
     pub center_hz: f64,
 }
 
-/// Maps a `core:datatype` to a sample format. Only the little-endian (or byte) types GRIDLINE
+/// Maps a `core:datatype` to a sample format. Only the little-endian (or byte) types Hertzscape
 /// reads are accepted; everything else is `Unsupported`.
 pub fn datatype(dt: &str) -> Result<SampleFormat, SourceError> {
     Ok(match dt {

@@ -1,4 +1,4 @@
-//! sa-ingest: sample sources for GRIDLINE (see specs/001-neon-spectrum/plan.md, tests I-01..I-11).
+//! sa-ingest: sample sources for Hertzscape (see specs/001-neon-spectrum/plan.md, tests I-01..I-11).
 //!
 //! Every source implements [`sa_core::Source`]; [`open_source`] builds one from a URI:
 //!

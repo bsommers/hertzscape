@@ -1,1 +1,1 @@
-fn main() { println!("gridline-gpui stub"); }
+fn main() { println!("hertzscape-gpui stub"); }

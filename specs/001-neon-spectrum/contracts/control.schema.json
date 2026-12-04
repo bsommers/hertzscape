@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "GRIDLINE control channel",
+  "title": "Hertzscape control channel",
   "description": "WebSocket text messages, tagged by \"op\". See contracts/wire-frame.md.",
   "anyOf": [
     {

@@ -1,4 +1,4 @@
-//! sa-core: shared types for GRIDLINE. No I/O, no DSP.
+//! sa-core: shared types for Hertzscape. No I/O, no DSP.
 //! Authoritative contract: specs/001-neon-spectrum/contracts/rust-api.rs
 //! (Source trait and SourceError live here, not in sa-ingest, so the server and front-ends
 //! can depend on the contract without pulling in decoders.)

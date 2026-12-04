@@ -1,4 +1,4 @@
-//! GRIDLINE single source of truth for GPU visuals.
+//! Hertzscape single source of truth for GPU visuals.
 //!
 //! * [`SHADERS`]: every WGSL module in `shaders/` (consumed by `sa-render` through wgpu).
 //! * [`theme`]: the parsed `theme/tron.json`.

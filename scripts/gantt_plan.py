@@ -29,7 +29,7 @@ for w, name in enumerate(names):
     phases.append(ph)
 first = min([t["start"] or t["end"] for t in st["tasks"] if t.get("start") or t.get("end")])
 plan = {
-    "project": "GRIDLINE · neon spectrum analyzer",
+    "project": "Hertzscape · neon spectrum analyzer",
     "tagline": "Parallel agent build — Rust DSP core, wgpu/WGSL neon renderer, web · Iced · Electron · GPUI",
     "startedAt": iso(first),
     "targets": [["core", "Core"], ["web", "Web"], ["render", "Render"], ["security", "Security"]],

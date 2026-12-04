@@ -1,4 +1,4 @@
-// grid_floor.wgsl — infinite Tron floor grid (GRIDLINE).
+// grid_floor.wgsl — infinite Tron floor grid (Hertzscape).
 // Bind groups:
 //   @group(0) @binding(0) uniform Globals    (shared, 128 B)
 //   @group(1) @binding(0) uniform GridParams (80 B)
@@ -7,7 +7,7 @@
 // Entry points: vs_main (vertex), fs_main (fragment).
 // Output: opaque HDR rgb (alpha 1). Major/minor lines are anti-aliased with fwidth, fade out
 //   before they alias at the horizon, glow, pulse with `globals.energy`, and fog to the horizon.
-// Shared per-frame uniform. Identical in every GRIDLINE shader (checked by sa-shaders tests).
+// Shared per-frame uniform. Identical in every Hertzscape shader (checked by sa-shaders tests).
 // std140-compatible layout, 128 bytes:
 //   0 view_proj  64 camera_pos  80 fog_color  92 fog_density  96 resolution
 // 104 time  108 glow  112 energy  116 exposure  120 uv_flip  124 _pad0

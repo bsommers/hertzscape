@@ -118,7 +118,7 @@ pub fn control_schema_json() -> String {
     let server = generator.subschema_for::<ServerMsg>();
     let mut schema = SchemaObject {
         metadata: Some(Box::new(Metadata {
-            title: Some("GRIDLINE control channel".into()),
+            title: Some("Hertzscape control channel".into()),
             description: Some(
                 "WebSocket text messages, tagged by \"op\". See contracts/wire-frame.md.".into(),
             ),

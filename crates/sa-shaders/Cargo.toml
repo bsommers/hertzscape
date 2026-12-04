@@ -3,7 +3,7 @@ name = "sa-shaders"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "GRIDLINE single source of truth for GPU visuals: WGSL shaders, theme, palettes, GLSL generation"
+description = "Hertzscape single source of truth for GPU visuals: WGSL shaders, theme, palettes, GLSL generation"
 
 [dependencies]
 serde.workspace = true

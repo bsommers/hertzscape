@@ -1,4 +1,4 @@
-// points.wgsl — constellation points: gaussian sprites with phosphor persistence (GRIDLINE).
+// points.wgsl — constellation points: gaussian sprites with phosphor persistence (Hertzscape).
 // Bind groups:
 //   @group(0) @binding(0) uniform Globals      (shared, 128 B)
 //   @group(1) @binding(0) uniform PointParams  (48 B)
@@ -9,7 +9,7 @@
 // Entry points: vs_point/fs_point draw sprites (blend additively into a persistent accumulation
 //   target); vs_fade/fs_fade run first each frame with blend (src_alpha, one_minus_src_alpha)
 //   so the accumulation decays to `persistence` of its previous value.
-// Shared per-frame uniform. Identical in every GRIDLINE shader (checked by sa-shaders tests).
+// Shared per-frame uniform. Identical in every Hertzscape shader (checked by sa-shaders tests).
 // std140-compatible layout, 128 bytes:
 //   0 view_proj  64 camera_pos  80 fog_color  92 fog_density  96 resolution
 // 104 time  108 glow  112 energy  116 exposure  120 uv_flip  124 _pad0

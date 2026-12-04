@@ -1,4 +1,4 @@
-//! sa-dsp — STFT spectrum analyzer for GRIDLINE (see specs/001-neon-spectrum/plan.md).
+//! sa-dsp — STFT spectrum analyzer for Hertzscape (see specs/001-neon-spectrum/plan.md).
 //!
 //! `Analyzer` turns source `Block`s of any size into rate-limited `SpectrumFrame`s:
 //! windowed FFT with overlap, coherent-gain-corrected dB (a full-scale sine reads 0 dBFS),

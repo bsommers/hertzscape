@@ -1,4 +1,4 @@
-# Spec 001 — Neon Spectrum Analyzer ("GRIDLINE")
+# Spec 001 — Hertzscape: neon spectrum analyzer
 
 ## What
 A signal-analysis workbench that renders any signal as glowing Tron-style neon grids:
@@ -18,10 +18,10 @@ a channel, band, or derived stream, and all move with the live signal.
 ## Surfaces (one capability set, five front doors)
 | Surface | Tech | Role |
 |---|---|---|
-| `gridline` CLI | Rust | analyze files headless → PNG/JSON/CSV, `serve`, `sources`, `record`, `pipeline --emit d2` |
+| `hertzscape` CLI | Rust | analyze files headless → PNG/JSON/CSV, `serve`, `sources`, `record`, `pipeline --emit d2` |
 | Web viewer | TS + React + three.js/R3F + **lumagrid** + WASM DSP | runs standalone in a browser *or* attached to the server |
 | Rust client | Rust + **Iced** (sa-render via Iced's wgpu `shader` widget) | native, lowest latency |
-| Electron app | Electron shell around the web viewer + `gridline serve` sidecar | desktop install, native dialogs, device access |
+| Electron app | Electron shell around the web viewer + `hertzscape serve` sidecar | desktop install, native dialogs, device access |
 | GPUI app | Zed's GPUI | native desktop UI with GPUI panels; 3D drawn by the shared wgpu renderer into an image |
 
 ## Look ("realistic neon")
@@ -37,8 +37,8 @@ Transmit, demodulation-to-audio beyond AM/FM preview, multi-user auth beyond a s
 mobile layouts, recording SDR at > 20 MS/s.
 
 ## Success criteria
-1. `gridline analyze tone_1k.wav --png out.png` produces a golden-matching render (Δ ≤ 2% pixels).
-2. All four GUI surfaces show the same live mic feed concurrently through one `gridline serve`.
+1. `hertzscape analyze tone_1k.wav --png out.png` produces a golden-matching render (Δ ≤ 2% pixels).
+2. All four GUI surfaces show the same live mic feed concurrently through one `hertzscape serve`.
 3. 60 fps with 4 meshes × 2048 bins × 256 history rows on a mid-range iGPU; mic-to-pixel latency ≤ 50 ms.
 4. An `rtl_tcp` stream at 2.4 MS/s displays a waterfall and a constellation without dropping frames
    for 10 minutes (dropped-block counter = 0 at steady state).

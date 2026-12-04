@@ -9,6 +9,7 @@ use common::*;
 use sa_core::{Block, FrameKind, Samples, Source, SourceError, SourceInfo, SourceKind};
 use sa_proto::{ClientMsg, ServerMsg, StreamState};
 
+// cap:open-source
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn s01_frame_rate_from_gen_source() {
     let srv = start_default().await;
@@ -52,6 +53,8 @@ async fn s01_frame_rate_from_gen_source() {
     );
 }
 
+// cap:open-source
+// cap:configure
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn s05_idempotent_open_subscribe_configure() {
     let srv = start_default().await;
@@ -249,6 +252,11 @@ async fn s07_network_source_reconnects_after_disconnect() {
     assert!(frames.iter().any(|f| f.stream_id == o.stream_ids[0]));
 }
 
+// cap:open-source
+// cap:list-sources
+// cap:configure
+// cap:export
+// cap:pipeline-d2
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn rest_mirror_endpoints() {
     let srv = start_default().await;
@@ -331,4 +339,129 @@ async fn static_web_dir_served() {
     assert_eq!(st, 200);
     assert!(body.contains("HERTZSCAPE"));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// WS `list_sources` answers with the offerable sources (generator presets).
+// cap:list-sources
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn x01_ws_list_sources() {
+    let srv = start_default().await;
+    let mut ws = connect_hello(srv.addr).await;
+    send(&mut ws, &ClientMsg::ListSources {}).await;
+    match recv_ctrl(&mut ws).await {
+        ServerMsg::Sources { items } => {
+            assert!(
+                items.iter().any(|s| s.id.starts_with("gen:sine")),
+                "{items:?}"
+            );
+        }
+        other => panic!("expected sources, got {other:?}"),
+    }
+}
+
+/// Multiple meshes bound to streams: one `subscribe` over two open streams delivers frames
+/// for both, and narrowing the subscription drops the other stream.
+// cap:multi-mesh
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn x01_subscribe_binds_multiple_streams() {
+    let srv = start_default().await;
+    let mut ws = connect_hello(srv.addr).await;
+    let a = open(&mut ws, "gen:sine?f=1000").await;
+    let b = open(&mut ws, "gen:sine?f=3000").await;
+    assert_ne!(a, b);
+    let both = vec![a[0], b[0]];
+    subscribe(&mut ws, both.clone(), None).await;
+    collect_frames(&mut ws, Duration::from_millis(200)).await;
+    let frames = collect_frames(&mut ws, Duration::from_millis(500)).await;
+    for id in &both {
+        assert!(
+            frames.iter().any(|f| f.stream_id == *id),
+            "no frames for stream {id}"
+        );
+    }
+    subscribe(&mut ws, vec![b[0]], None).await;
+    collect_frames(&mut ws, Duration::from_millis(200)).await;
+    let frames = collect_frames(&mut ws, Duration::from_millis(400)).await;
+    assert!(!frames.is_empty() && frames.iter().all(|f| f.stream_id == b[0]));
+}
+
+/// 2 s mono 16-bit PCM WAV of a 1 kHz sine at 48 kHz.
+fn write_wav(path: &std::path::Path) {
+    let n: u32 = 96_000;
+    let mut b = Vec::with_capacity(44 + n as usize * 2);
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + n * 2).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    b.extend_from_slice(&1u16.to_le_bytes()); // mono
+    b.extend_from_slice(&48_000u32.to_le_bytes());
+    b.extend_from_slice(&96_000u32.to_le_bytes());
+    b.extend_from_slice(&2u16.to_le_bytes());
+    b.extend_from_slice(&16u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&(n * 2).to_le_bytes());
+    for i in 0..n {
+        let x = (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 48_000.0).sin() * 16_000.0;
+        b.extend_from_slice(&(x as i16).to_le_bytes());
+    }
+    std::fs::write(path, b).unwrap();
+}
+
+/// `pause` / `resume` broadcast the new state and stop/restart frames; `seek` on a seekable
+/// file source reports the new position, and is refused when nothing open is seekable.
+// cap:transport
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn x01_pause_resume_seek() {
+    let srv = start_default().await;
+    let mut ws = connect_hello(srv.addr).await;
+    let g = open(&mut ws, "gen:sine?f=1000").await;
+    send(&mut ws, &ClientMsg::Seek { t_s: 1.0 }).await;
+    match recv_ctrl(&mut ws).await {
+        ServerMsg::Error { message, .. } => assert!(message.contains("seekable"), "{message}"),
+        other => panic!("expected seek refusal, got {other:?}"),
+    }
+
+    subscribe(&mut ws, g.clone(), None).await;
+    send(&mut ws, &ClientMsg::Pause {}).await;
+    match recv_ctrl(&mut ws).await {
+        ServerMsg::Status { state, .. } => assert_eq!(state, StreamState::Paused),
+        other => panic!("expected paused, got {other:?}"),
+    }
+    assert_eq!(srv.hub.sources()[0].state, StreamState::Paused);
+    collect_frames(&mut ws, Duration::from_millis(200)).await;
+    let paused = collect_frames(&mut ws, Duration::from_millis(400)).await;
+    assert!(paused.len() <= 1, "{} frames while paused", paused.len());
+    send(&mut ws, &ClientMsg::Resume {}).await;
+    match recv_ctrl(&mut ws).await {
+        ServerMsg::Status { state, .. } => assert_eq!(state, StreamState::Running),
+        other => panic!("expected running, got {other:?}"),
+    }
+    assert!(
+        !collect_frames(&mut ws, Duration::from_millis(400))
+            .await
+            .is_empty()
+    );
+
+    let wav = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("x01-seek-{}.wav", std::process::id()));
+    write_wav(&wav);
+    let f = open(&mut ws, &format!("file:{}", wav.display())).await;
+    assert!(!f.is_empty());
+    send(&mut ws, &ClientMsg::Seek { t_s: 1.0 }).await;
+    let fut = async {
+        loop {
+            if let ServerMsg::Status {
+                message: Some(m), ..
+            } = recv_ctrl(&mut ws).await
+                && m.contains("seek 1 s")
+            {
+                return m;
+            }
+        }
+    };
+    let m = tokio::time::timeout(Duration::from_secs(5), fut)
+        .await
+        .expect("seek status");
+    assert!(m.contains("file:"), "{m}");
 }

@@ -209,6 +209,35 @@ impl HertzscapeApp {
         &self.palettes[self.palette_idx]
     }
 
+    // Read-only state for tests (X-01); no behavior.
+    #[doc(hidden)]
+    pub fn panels_for_test(&self) -> Vec<(ViewKind, String)> {
+        self.panels
+            .iter()
+            .map(|p| (p.kind, p.palette.clone()))
+            .collect()
+    }
+    #[doc(hidden)]
+    pub fn is_recording(&self) -> bool {
+        self.recorder.is_some()
+    }
+    #[doc(hidden)]
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+    #[doc(hidden)]
+    pub fn analyzer_config(&self) -> &AnalyzerConfig {
+        &self.cfg
+    }
+    #[doc(hidden)]
+    pub fn picker_for_test(&self) -> Option<(Vec<String>, usize)> {
+        self.picker.as_ref().map(|p| (p.items.clone(), p.sel))
+    }
+    #[doc(hidden)]
+    pub fn source_label(&self) -> &str {
+        &self.link.label
+    }
+
     fn add_panel(&mut self, kind: ViewKind) {
         if self.panels.len() >= MAX_PANELS {
             self.notify_toast("panel limit reached", true);

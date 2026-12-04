@@ -570,6 +570,7 @@ mod tests {
         ));
     }
 
+    // cap:transport
     #[test]
     fn c01_commands_map_to_control_messages() {
         assert_eq!(command_msg(Command::Pause, 0), ClientMsg::Pause {});
@@ -694,6 +695,7 @@ mod tests {
         server.await.unwrap();
     }
 
+    // cap:open-source
     #[test]
     fn c01_local_stream_emits_all_frame_kinds() {
         let mut s = Box::pin(local_stream("gen:qpsk?iq=1&fs=48000".into(), false));

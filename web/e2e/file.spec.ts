@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { canvasLuma, dropFile, isGlError, makeWav, waitFrames } from "./helpers";
 
+// cap:open-source
 test("w01_drop_wav_renders_mesh_and_waterfall", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));

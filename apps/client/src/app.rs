@@ -819,4 +819,154 @@ mod tests {
             assert!(c.validate().is_ok());
         }
     }
+
+    fn app() -> (App, futures::channel::mpsc::UnboundedReceiver<Command>) {
+        let args =
+            crate::cli::parse(["--source".to_string(), "gen:sine".to_string()]).expect("args");
+        let (mut app, _) = App::new(args);
+        let (tx, rx) = futures::channel::mpsc::unbounded();
+        let _ = app.update(Message::Data(DataEvent::Ready(tx)));
+        (app, rx)
+    }
+
+    fn sent(rx: &mut futures::channel::mpsc::UnboundedReceiver<Command>) -> Vec<Command> {
+        let mut v = Vec::new();
+        while let Ok(c) = rx.try_recv() {
+            v.push(c);
+        }
+        v
+    }
+
+    fn kinds(app: &App) -> Vec<ViewKind> {
+        app.panes.iter().map(|(_, p)| p.kind).collect()
+    }
+
+    // cap:configure
+    #[test]
+    fn x01_iced_panel_pick_lists_send_configure() {
+        let (mut app, mut rx) = app();
+        assert!(matches!(sent(&mut rx)[..], [Command::Configure(_)]));
+        let _ = app.update(Message::Fft(1024));
+        assert!(
+            matches!(&sent(&mut rx)[..], [Command::Configure(c)] if c.fft_size == 1024),
+            "fft pick list"
+        );
+        let _ = app.update(Message::Win(WINDOWS[2]));
+        assert!(matches!(&sent(&mut rx)[..], [Command::Configure(c)] if c.window == WINDOWS[2].0));
+        let _ = app.update(Message::Avg(AVERAGING[1]));
+        assert!(
+            matches!(&sent(&mut rx)[..], [Command::Configure(c)] if c.averaging == AVERAGING[1].0)
+        );
+        assert_eq!(app.cfg.fft_size, 1024);
+    }
+
+    // cap:views
+    #[test]
+    fn x01_add_and_remove_views() {
+        let (mut app, _rx) = app();
+        let before = kinds(&app);
+        assert_eq!(before.len(), 5);
+        for k in ViewKind::ALL {
+            let n = app.panes.len();
+            let _ = app.update(Message::Act(Action::AddView(k)));
+            assert_eq!(app.panes.len(), n + 1);
+            assert!(kinds(&app).contains(&k));
+        }
+        let _ = app.update(Message::Act(Action::AddView(ViewKind::Tunnel)));
+        let n = app.panes.len();
+        let _ = app.update(Message::Act(Action::RemoveView));
+        assert_eq!(app.panes.len(), n - 1);
+        let p = app.panes.iter().next().map(|(p, _)| *p).unwrap();
+        let _ = app.update(Message::ClosePane(p));
+        assert_eq!(app.panes.len(), n - 2);
+    }
+
+    // cap:multi-mesh
+    #[test]
+    fn x01_multiple_meshes_each_get_their_own_feed() {
+        let (mut app, _rx) = app();
+        let _ = app.update(Message::Act(Action::AddView(ViewKind::Mesh3d)));
+        let _ = app.update(Message::Act(Action::AddView(ViewKind::Mesh3d)));
+        let meshes: Vec<u64> = app
+            .panes
+            .iter()
+            .filter(|(_, p)| p.kind == ViewKind::Mesh3d)
+            .map(|(_, p)| p.id)
+            .collect();
+        assert_eq!(meshes.len(), 3, "default mesh + 2 added");
+        let f = sa_core::SpectrumFrame::new(sa_core::FrameKind::PowerDb, vec![-10.0; 8]);
+        let _ = app.update(Message::Data(DataEvent::Frame(Arc::new(f))));
+        let b = sa_core::SpectrumFrame::new(sa_core::FrameKind::BandsDb, vec![-20.0; 4]);
+        let _ = app.update(Message::Data(DataEvent::Frame(Arc::new(b))));
+        for id in &meshes {
+            assert_eq!(app.feeds[id].len(), 2, "mesh {id} gets power + band frames");
+        }
+        // Closing one mesh drops only its feed.
+        let p = app
+            .panes
+            .iter()
+            .find(|(_, p)| p.id == meshes[0])
+            .map(|(p, _)| *p)
+            .unwrap();
+        let _ = app.update(Message::ClosePane(p));
+        assert!(!app.feeds.contains_key(&meshes[0]));
+        assert!(app.feeds.contains_key(&meshes[1]) && app.feeds.contains_key(&meshes[2]));
+    }
+
+    // cap:transport
+    #[test]
+    fn x01_pause_resume_and_seek() {
+        let (mut app, mut rx) = app();
+        sent(&mut rx);
+        let _ = app.update(Message::Act(Action::TogglePause));
+        assert!(matches!(sent(&mut rx)[..], [Command::Pause]));
+        let f = sa_core::SpectrumFrame::new(sa_core::FrameKind::PowerDb, vec![-10.0; 8]);
+        let _ = app.update(Message::Data(DataEvent::Frame(Arc::new(f))));
+        assert!(
+            app.model.spectrum.is_none(),
+            "paused: frames are not ingested"
+        );
+        let _ = app.update(Message::Act(Action::TogglePause));
+        assert!(matches!(sent(&mut rx)[..], [Command::Resume]));
+        // Not seekable: no command, a notice instead.
+        let _ = app.update(Message::Act(Action::Seek(5.0)));
+        assert!(sent(&mut rx).is_empty());
+        assert!(app.notice.is_some());
+        let mut info = sa_ingest::list_sources().remove(0);
+        info.seekable = true;
+        info.complex = false;
+        let _ = app.update(Message::Data(DataEvent::Opened(info, vec![0])));
+        sent(&mut rx);
+        let _ = app.update(Message::Act(Action::Seek(5.0)));
+        assert!(matches!(sent(&mut rx)[..], [Command::Seek(t)] if (t - 5.0).abs() < 1e-9));
+        let _ = app.update(Message::Act(Action::Seek(-50.0)));
+        assert!(matches!(sent(&mut rx)[..], [Command::Seek(t)] if t == 0.0));
+    }
+
+    // cap:export
+    #[test]
+    fn x01_snapshot_png_writer_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("hz-client-x01-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shot.png");
+        let rgba: Vec<u8> = (0..4 * 3 * 2).map(|i| (i * 10) as u8).collect();
+        write_png(&path, 3, 2, &rgba).unwrap();
+        let dec = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()));
+        let mut r = dec.read_info().unwrap();
+        let mut buf = vec![0; r.output_buffer_size().unwrap()];
+        let info = r.next_frame(&mut buf).unwrap();
+        assert_eq!((info.width, info.height), (3, 2));
+        assert_eq!(&buf[..3], &rgba[..3]);
+        assert!(
+            buf[..info.buffer_size()]
+                .chunks_exact(4)
+                .all(|p| p[3] == 255),
+            "opaque"
+        );
+        assert!(
+            write_png(&path, 3, 3, &rgba).is_err(),
+            "size mismatch is an error"
+        );
+        std::fs::remove_dir_all(dir).ok();
+    }
 }

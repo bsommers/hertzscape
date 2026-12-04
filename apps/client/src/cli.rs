@@ -120,6 +120,7 @@ mod tests {
         parse(s.split_whitespace().map(String::from))
     }
 
+    // cap:open-source
     #[test]
     fn c01_cli_modes() {
         let a = p("--source gen:chirp --frames 300 --headless-check").unwrap();

@@ -110,6 +110,8 @@ mod tests {
             .with_freq(0.0, 10.0)
     }
 
+    // cap:export
+    // cap:record
     #[test]
     fn g01_snapshot_and_record_roundtrip() {
         let d = dir();

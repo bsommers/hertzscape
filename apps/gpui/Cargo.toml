@@ -27,3 +27,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 image = { version = "0.25", default-features = false, features = ["png"] }
 sa-render.workspace = true
 pollster = "0.4"
+
+[dev-dependencies]
+# Headless GPUI test platform for keyboard-driven app tests (tests/keyboard.rs).
+gpui = { git = "https://github.com/zed-industries/zed", rev = "e0c88ef2133859cfe0259df9db2b80570588cda4", features = ["test-support"] }

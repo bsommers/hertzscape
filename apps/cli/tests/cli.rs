@@ -31,6 +31,8 @@ fn s03_non_loopback_bind_without_token_refused() {
     );
 }
 
+// cap:open-source
+// cap:export
 #[test]
 fn i12_analyze_stdin_pipe_peak_at_1khz() {
     // 1 s of a 1 kHz sine, f32le at 48 kHz, piped on stdin.
@@ -92,6 +94,7 @@ fn analyze_usage_and_runtime_exit_codes() {
     assert_eq!(out.status.code(), Some(2));
 }
 
+// cap:pipeline-d2
 #[test]
 fn pipeline_emit_d2_golden() {
     let out = bin()
@@ -168,6 +171,7 @@ fn schema_matches_proto() {
     );
 }
 
+// cap:list-sources
 #[test]
 fn sources_lists_presets() {
     let out = bin().arg("sources").output().unwrap();
@@ -175,6 +179,7 @@ fn sources_lists_presets() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("gen:sine"));
 }
 
+// cap:record
 #[test]
 fn record_wav_and_cf32() {
     let wav = tmp("rec.wav");
@@ -215,6 +220,8 @@ fn record_wav_and_cf32() {
 
 /// `analyze --png` renders through sa-render (software adapter for stability). Skips when the
 /// machine has no Vulkan/GL adapter at all (e.g. a headless build host): the CLI says so explicitly.
+// cap:views
+// cap:export
 #[test]
 fn analyze_png_renders_each_view() {
     let dir = std::env::temp_dir().join(format!("hz-png-{}", std::process::id()));
@@ -263,5 +270,45 @@ fn analyze_png_renders_each_view() {
         bad.status.code(),
         Some(2),
         "bad --png-size is a usage error"
+    );
+}
+
+/// `--fft/--window/--overlap` flags reach the analyzer: bin width and bin count follow the FFT
+/// size, and a bad window is a usage error.
+// cap:configure
+#[test]
+fn x01_analyze_dsp_flags_configure_analyzer() {
+    let run = |fft: &str, window: &str| -> serde_json::Value {
+        let json = tmp(&format!("x01-{fft}-{}.json", window.replace(':', "_")));
+        bin()
+            .args([
+                "analyze",
+                "gen:sine?f=1000",
+                "--seconds",
+                "0.5",
+                "--fft",
+                fft,
+            ])
+            .args(["--window", window, "--overlap", "0.25", "--json"])
+            .arg(&json)
+            .assert()
+            .success();
+        serde_json::from_slice(&std::fs::read(&json).unwrap()).unwrap()
+    };
+    let a = run("1024", "hann");
+    let b = run("2048", "rect");
+    let step = |v: &serde_json::Value| v["streams"][0]["f_step_hz"].as_f64().unwrap();
+    assert!((step(&a) - 48_000.0 / 1024.0).abs() < 1e-6, "{}", step(&a));
+    assert!((step(&b) - 48_000.0 / 2048.0).abs() < 1e-6, "{}", step(&b));
+    assert_eq!(a["streams"][0]["last_db"].as_array().unwrap().len(), 513);
+    assert_eq!(b["streams"][0]["last_db"].as_array().unwrap().len(), 1025);
+    let bad = bin()
+        .args(["analyze", "gen:sine", "--window", "bogus"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        bad.status.code(),
+        Some(2),
+        "unknown window is a usage error"
     );
 }

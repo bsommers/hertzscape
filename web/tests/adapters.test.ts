@@ -150,6 +150,7 @@ describe("view math", () => {
     expect(b[13]).toBeCloseTo(-a[13]!);
   });
 
+  // cap:multi-mesh
   it("mesh slots: other streams first, then bands of stream 0, max 4", () => {
     const cands = candidateSlots([
       { id: 1, sampleRate: 250000, complex: true },
@@ -227,6 +228,7 @@ describe("sources, parsing and config", () => {
     expect(() => parseCsv("v\n1\nx\n")).toThrow(/line 3/);
   });
 
+  // cap:configure
   it("analyzer config follows the viewer settings", () => {
     const c = analyzerConfig(DEFAULT_SETTINGS, true);
     expect(c.emit_iq).toBe(true);

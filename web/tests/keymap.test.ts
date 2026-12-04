@@ -3,6 +3,12 @@ import { menuToKey } from "../src/app/electron";
 import { keyToAction } from "../src/app/keymap";
 
 describe("keyboard map (surfaces.md)", () => {
+  // cap:open-source
+  // cap:configure
+  // cap:views
+  // cap:multi-mesh
+  // cap:transport
+  // cap:export
   it("maps every documented key", () => {
     expect(keyToAction({ key: " " })).toEqual({ type: "pause" });
     for (let i = 1; i <= 7; i++) expect(keyToAction({ key: String(i) })).toEqual({ type: "view", index: i - 1 });

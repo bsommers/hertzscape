@@ -14,10 +14,12 @@ Convention
       test("cap:export png snapshot", ...)
 
 * A cell claims the capability unless it is empty, "—"/"-", or starts with "n/a".
-* Surfaces still being built (default: "Rust client", "GPUI") are PENDING: a missing tag there is a
-  warning. A missing tag on any finished surface is a failure (exit 1). Parse errors exit 2.
+* A surface is PENDING (missing tags are warnings) only while it has no test files at all, or when
+  named in --pending. Every surface with tests is finished: a missing tag there is a failure (exit 1).
+  (X01: Rust client and GPUI were pending by default until they gained tagged tests; no longer.)
+  Parse errors exit 2.
 
-Usage: scripts/check_surfaces.py [--pending "Rust client,GPUI"] [--hints]
+Usage: scripts/check_surfaces.py [--pending "Surface A,Surface B"] [--hints]
   --hints  for each missing pair, list test files that mention the capability's keywords
            (a hint only; keywords never count as coverage).
 """
@@ -127,12 +129,14 @@ def cap_id(name: str) -> str:
 
 
 def tag_re(cid: str) -> re.Pattern[str]:
-    return re.compile(rf"\bcap[:_]{re.escape(cid).replace('-', '[-_]')}\b")
+    # re.escape() escapes '-' too, so join the escaped parts instead of replacing '-' afterwards.
+    body = "[-_]".join(re.escape(part) for part in cid.split("-"))
+    return re.compile(rf"\bcap[:_]{body}\b")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pending", default="Rust client,GPUI", help="comma-separated surfaces still in progress")
+    ap.add_argument("--pending", default="", help="comma-separated surfaces still in progress (surfaces without any test file are always pending)")
     ap.add_argument("--hints", action="store_true", help="list candidate test files for missing pairs")
     a = ap.parse_args()
     pending = {s.strip() for s in a.pending.split(",") if s.strip()}
@@ -148,6 +152,7 @@ def main() -> int:
         return 2
 
     texts = {s: [(p, p.read_text(errors="replace")) for p in test_files(SURFACE_TESTS[s])] for s in surfaces}
+    pending |= {s for s in surfaces if not texts[s]}
     ok = missing = warn = 0
     for name, cid, cells in caps:
         rx = tag_re(cid)
@@ -171,7 +176,7 @@ def main() -> int:
                 cands = [p for p, t in texts[surface] if any(w in t for w in words)]
                 for p in cands[:5]:
                     print(f"          hint: {p.relative_to(ROOT)}")
-    print(f"X-01: {ok} covered, {missing} missing on finished surfaces, {warn} pending ({', '.join(sorted(pending))})")
+    print(f"X-01: {ok} covered, {missing} missing on finished surfaces, {warn} pending ({', '.join(sorted(pending)) or 'none'})")
     return 1 if missing else 0
 
 

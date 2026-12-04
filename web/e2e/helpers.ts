@@ -71,6 +71,6 @@ export function isGlError(text: string): boolean {
 
 declare global {
   interface Window {
-    __hertzscape?: { frames: () => number; streams: () => number; lastSnapshot: string | null; heroView: () => string; zoom: () => number; paused: () => boolean };
+    __hertzscape?: { frames: () => number; streams: () => number; lastSnapshot: string | null; heroView: () => string; zoom: () => number; paused: () => boolean; bins: () => number };
   }
 }

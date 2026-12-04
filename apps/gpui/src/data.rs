@@ -616,6 +616,8 @@ mod tests {
         (url, h)
     }
 
+    // cap:configure
+    // cap:transport
     #[test]
     fn g01_ws_handshake_frames_and_commands() {
         let (url, h) = server("sekrit");
@@ -704,6 +706,7 @@ mod tests {
         assert!(!em.frame(frame(0, FrameKind::PowerDb)));
     }
 
+    // cap:transport
     #[test]
     fn g01_local_link_produces_frames_and_obeys_commands() {
         let link =

@@ -4,5 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "gen-parity"
+path = "src/bin/gen-parity.rs"
+
 [dependencies]
 sa-core.workspace = true
+sa-dsp.workspace = true
+sa-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen = "0.2.130"

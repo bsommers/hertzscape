@@ -12,6 +12,9 @@ path = "src/main.rs"
 default = ["render"]
 # Headless PNG output via sa-render (wgpu). Disable for a GPU-free build.
 render = ["dep:sa-render", "dep:pollster"]
+# Live audio inputs (cpal) and SoapySDR sources, passed through to sa-ingest.
+audio = ["sa-ingest/audio"]
+sdr = ["sa-ingest/sdr"]
 
 [dependencies]
 sa-render = { workspace = true, optional = true }

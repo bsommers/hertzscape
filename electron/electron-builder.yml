@@ -14,10 +14,11 @@ asar: true
 asarUnpack:
   - stub/**/*
 # Bundled sidecar + web viewer. Build them first:
-#   cargo build --release -p hertzscape   (binary in $CARGO_TARGET_DIR/release)
+#   cargo build --release -p hertzscape   (`npm run dist` stages it into sidecar/ from
+#                                          $CARGO_TARGET_DIR/release or ../target/release)
 #   (cd ../web && npm run build)
 extraResources:
-  - from: ${env.CARGO_TARGET_DIR}/release/
+  - from: sidecar/
     to: bin/
     filter:
       - hertzscape
@@ -29,8 +30,13 @@ linux:
   category: Science
   executableName: hertzscape-desktop
   synopsis: Neon spectrum analyzer
+  # .deb needs a maintainer; no personal address in the repo.
+  maintainer: Hertzscape contributors
+  vendor: Hertzscape contributors
 deb:
   depends: [libnss3, libgtk-3-0, libxss1, libasound2]
+  # Default electron-builder postinst plus root:4755 chrome-sandbox under AppArmor userns restriction.
+  afterInstall: linux/after-install.tpl
 mac:
   target: [dmg]
   category: public.app-category.developer-tools

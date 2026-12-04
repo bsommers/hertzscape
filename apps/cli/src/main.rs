@@ -1,9 +1,11 @@
-//! `hertzscape`: serve, analyze, sources, record, pipeline, schema.
+//! `hertzscape`: serve, analyze, sources, record, pipeline, schema, doctor.
 //! Exit codes: 0 ok, 1 runtime error, 2 usage error or security refusal.
 
 mod analyze;
+mod doctor;
 mod record;
 mod transport;
+mod webdir;
 
 use std::io::Write as _;
 use std::net::{IpAddr, SocketAddr};
@@ -45,6 +47,8 @@ enum Cmd {
     Pipeline(PipelineArgs),
     /// Print the control-channel JSON Schema.
     Schema,
+    /// Check the environment (web viewer, audio, GPU, d2, SDR, port, sandbox) with fixes.
+    Doctor(doctor::DoctorArgs),
 }
 
 /// Analyzer flags shared by `serve`, `analyze` and `pipeline`.
@@ -121,7 +125,8 @@ struct Serve {
     /// Allow a non-loopback bind without a token.
     #[arg(long)]
     insecure_lan: bool,
-    /// Directory with the web viewer (default: web/dist when present).
+    /// Directory with the web viewer. Default: $HERTZSCAPE_WEB_DIR, ./web/dist,
+    /// <exe_dir>/../share/hertzscape/web, then $XDG_DATA_HOME/hertzscape/web.
     #[arg(long)]
     web_dir: Option<PathBuf>,
     /// Extra allowed CORS / WebSocket origin, e.g. http://localhost:5173
@@ -190,6 +195,7 @@ fn main() -> ExitCode {
             print!("{}", sa_proto::control_schema_json());
             Ok(())
         }
+        Cmd::Doctor(a) => doctor::run(a),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,
@@ -205,18 +211,19 @@ fn main() -> ExitCode {
 }
 
 fn serve(a: Serve) -> Result<(), CliError> {
-    let web_dir = a.web_dir.clone().or_else(|| {
-        let d = PathBuf::from("web/dist");
-        d.is_dir().then_some(d)
-    });
-    if let Some(d) = &web_dir
-        && !d.is_dir()
-    {
-        return Err(CliError::Usage(format!(
-            "--web-dir {} is not a directory",
-            d.display()
-        )));
-    }
+    let web_dir = match webdir::resolve_default(a.web_dir.clone()).map_err(CliError::Usage)? {
+        Some(w) => {
+            eprintln!("hertzscape: web viewer {} (via {})", w.dir.display(), w.via);
+            Some(w.dir)
+        }
+        None => {
+            eprintln!(
+                "hertzscape: no web viewer found (API only); pass --web-dir or set {}",
+                webdir::ENV
+            );
+            None
+        }
+    };
     let cfg = ServerConfig {
         bind: SocketAddr::new(a.bind, a.port),
         token: a.token.clone(),

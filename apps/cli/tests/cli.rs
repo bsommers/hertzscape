@@ -1,4 +1,4 @@
-//! CLI tests: S-03, I-12, pipeline D2 golden, exports, exit codes.
+//! CLI tests: S-03, I-12, N-01..N-06 (install layout + doctor), pipeline D2 golden, exports, exit codes.
 
 use std::path::PathBuf;
 
@@ -497,4 +497,217 @@ fn x01_cap_transport_start_end_window() {
         .assert()
         .success();
     assert_eq!(std::fs::metadata(&out).unwrap().len(), 44 + 48_000 * 8);
+}
+
+// ---- N-series: install layout + doctor ----
+
+fn fresh_dir(name: &str) -> PathBuf {
+    let d = tmp(name);
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn fake_viewer(dir: &std::path::Path, marker: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(
+        dir.join("index.html"),
+        format!("<!doctype html><title>{marker}</title>"),
+    )
+    .unwrap();
+}
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+fn doctor_json(c: &mut Command) -> (Option<i32>, serde_json::Value) {
+    let out = c
+        .timeout(std::time::Duration::from_secs(60))
+        .output()
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)));
+    (out.status.code(), v)
+}
+
+fn find_check<'a>(v: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
+    v["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == name)
+        .unwrap_or_else(|| panic!("no {name} check in {v}"))
+}
+
+#[test]
+fn n02_doctor_json_lists_all_checks_and_env_web_dir() {
+    let d = fresh_dir("n02");
+    fake_viewer(&d.join("viewer"), "n02");
+    let port = free_port().to_string();
+    let (code, v) = doctor_json(
+        bin()
+            .env("HERTZSCAPE_WEB_DIR", d.join("viewer"))
+            .args(["doctor", "--json", "--no-gpu", "--port", &port]),
+    );
+    assert_eq!(code, Some(0), "{v}");
+    assert_eq!(v["ok"], true);
+    for name in ["web", "audio", "gpu", "d2", "sdr", "port"] {
+        let c = find_check(&v, name);
+        let st = c["status"].as_str().unwrap();
+        assert!(["OK", "WARN", "FAIL"].contains(&st), "{c}");
+        if st != "OK" {
+            assert!(!c["remedy"].as_str().unwrap_or("").is_empty(), "{c}");
+        }
+    }
+    let web = find_check(&v, "web");
+    assert_eq!(web["status"], "OK");
+    assert!(web["detail"].as_str().unwrap().contains("viewer"), "{web}");
+    assert_eq!(find_check(&v, "port")["status"], "OK");
+    if cfg!(target_os = "linux") {
+        find_check(&v, "sandbox");
+    }
+}
+
+#[test]
+fn n03_doctor_fails_on_bad_web_env_with_remedy() {
+    let d = fresh_dir("n03");
+    let out = bin()
+        .current_dir(&d)
+        .env("HERTZSCAPE_WEB_DIR", d.join("missing"))
+        .args(["doctor", "--no-gpu"])
+        .timeout(std::time::Duration::from_secs(60))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&out.stdout);
+    let web = text.lines().find(|l| l.contains(" web ")).unwrap();
+    assert!(web.starts_with("FAIL") && web.contains("fix:"), "{text}");
+    for l in text.lines() {
+        assert!(
+            ["OK ", "WARN", "FAIL"].iter().any(|p| l.starts_with(p)),
+            "{l}"
+        );
+    }
+    // serve refuses the same bad env as a usage error.
+    let out = bin()
+        .current_dir(&d)
+        .env("HERTZSCAPE_WEB_DIR", d.join("missing"))
+        .args(["serve", "--port", "0"])
+        .timeout(std::time::Duration::from_secs(20))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn n04_doctor_busy_port_warns_but_exits_zero() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port().to_string();
+    let d = fresh_dir("n04");
+    fake_viewer(&d.join("v"), "n04");
+    let (code, v) = doctor_json(
+        bin()
+            .env("HERTZSCAPE_WEB_DIR", d.join("v"))
+            .args(["doctor", "--json", "--no-gpu", "--port", &port]),
+    );
+    assert_eq!(code, Some(0), "{v}");
+    let p = find_check(&v, "port");
+    assert_eq!(p["status"], "WARN", "{p}");
+    assert!(p["remedy"].as_str().unwrap().contains("--port"));
+    drop(l);
+}
+
+#[test]
+fn n05_installed_layout_serve_finds_viewer_without_web_dir() {
+    use std::io::{BufRead, Read, Write};
+    let d = fresh_dir("n05");
+    let bin_dir = d.join("prefix/bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let exe = bin_dir.join("hertzscape");
+    std::fs::copy(assert_cmd::cargo::cargo_bin("hertzscape"), &exe).unwrap();
+    fake_viewer(
+        &d.join("prefix/share/hertzscape/web"),
+        "n05-installed-viewer",
+    );
+    let cwd = d.join("elsewhere");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let xdg = d.join("xdg-empty");
+    std::fs::create_dir_all(&xdg).unwrap();
+    let run = |args: &[&str]| {
+        let mut c = std::process::Command::new(&exe);
+        c.current_dir(&cwd)
+            .env_remove("HERTZSCAPE_WEB_DIR")
+            .env_remove("HERTZSCAPE_TOKEN")
+            .env("XDG_DATA_HOME", &xdg)
+            .args(args);
+        c
+    };
+    let out = run(&["doctor", "--json", "--no-gpu", "--port", "0"])
+        .output()
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let web = find_check(&v, "web");
+    assert_eq!(web["status"], "OK", "{v}");
+    assert!(
+        web["detail"].as_str().unwrap().contains("install prefix"),
+        "{web}"
+    );
+
+    let mut child = run(&["serve", "--port", "0"])
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut addr = None;
+    let mut log = String::new();
+    for _ in 0..20 {
+        let mut line = String::new();
+        if err.read_line(&mut line).unwrap() == 0 {
+            break;
+        }
+        log.push_str(&line);
+        if let Some(rest) = line.split("serving http://").nth(1) {
+            addr = rest.split('/').next().map(str::to_string);
+            break;
+        }
+    }
+    let addr = addr.unwrap_or_else(|| {
+        let _ = child.kill();
+        panic!("serve did not start: {log}")
+    });
+    assert!(log.contains("via install prefix"), "{log}");
+    let mut s = std::net::TcpStream::connect(&addr).unwrap();
+    write!(
+        s,
+        "GET / HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut body = String::new();
+    s.read_to_string(&mut body).unwrap();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(body.starts_with("HTTP/1.1 200"), "{body}");
+    assert!(body.contains("n05-installed-viewer"), "{body}");
+}
+
+#[test]
+fn n06_doctor_text_includes_gpu_probe_line() {
+    let d = fresh_dir("n06");
+    fake_viewer(&d.join("v"), "n06");
+    let out = bin()
+        .env("HERTZSCAPE_WEB_DIR", d.join("v"))
+        .args(["doctor", "--port", "0"])
+        .timeout(std::time::Duration::from_secs(90))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8_lossy(&out.stdout);
+    let gpu = text.lines().find(|l| l.contains(" gpu ")).unwrap();
+    assert!(gpu.starts_with("OK") || gpu.starts_with("WARN"), "{gpu}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Next steps:"));
 }

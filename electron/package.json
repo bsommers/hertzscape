@@ -4,9 +4,12 @@
   "private": true,
   "license": "Apache-2.0",
   "version": "0.1.0",
+  "homepage": "https://github.com/bsommers/hertzscape",
+  "author": "Hertzscape contributors",
   "description": "Hertzscape desktop app: Electron shell around the web viewer plus the hertzscape serve sidecar",
   "type": "commonjs",
   "main": "dist/main.js",
+  "desktopName": "hertzscape-desktop.desktop",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/tsconfig.json --noEmit",
@@ -17,8 +20,9 @@
     "test": "npm run build && playwright test",
     "test:fake": "npm run build && HERTZSCAPE_TEST_SIDECAR=fake playwright test",
     "test:real": "npm run build && HERTZSCAPE_TEST_SIDECAR=real playwright test",
-    "dist": "npm run build && electron-builder --config electron-builder.yml",
-    "dist:dir": "npm run build && electron-builder --config electron-builder.yml --dir"
+    "stage-sidecar": "node scripts/stage-sidecar.mjs",
+    "dist": "npm run build && npm run stage-sidecar && electron-builder --config electron-builder.yml",
+    "dist:dir": "npm run build && npm run stage-sidecar && electron-builder --config electron-builder.yml --dir"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

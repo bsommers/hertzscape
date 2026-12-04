@@ -3,9 +3,47 @@ use sa_core::{FrameKind, SpectrumFrame, ViewSpec};
 use sa_render::{HeadlessOptions, Rect, Renderer, Scene};
 use std::path::PathBuf;
 
+/// Serializes GPU use across a test binary's threads: creating and driving several lavapipe
+/// devices concurrently intermittently segfaults (seen ~1 in 3 runs of `edge`), so each test
+/// holds this lock for as long as its renderer lives.
+static GPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+thread_local! {
+    /// Renderers alive on this thread: a test that builds a second renderer must not wait on itself.
+    static HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// A renderer plus the GPU lock (taken by the thread's first live renderer); derefs to `Renderer`.
+/// Field order matters: the renderer drops before the lock is released.
+pub struct GpuRenderer {
+    r: Renderer,
+    _gpu: Option<std::sync::MutexGuard<'static, ()>>,
+}
+
+impl Drop for GpuRenderer {
+    fn drop(&mut self) {
+        HELD.with(|h| h.set(h.get() - 1));
+    }
+}
+
+impl std::ops::Deref for GpuRenderer {
+    type Target = Renderer;
+    fn deref(&self) -> &Renderer {
+        &self.r
+    }
+}
+
+impl std::ops::DerefMut for GpuRenderer {
+    fn deref_mut(&mut self) -> &mut Renderer {
+        &mut self.r
+    }
+}
+
 /// Software rasterizer (lavapipe) so goldens are stable across machines.
-pub fn renderer(w: u32, h: u32) -> Renderer {
-    pollster::block_on(Renderer::new_headless_with(
+pub fn renderer(w: u32, h: u32) -> GpuRenderer {
+    // A failed test poisons the lock; the next test can still use the GPU.
+    let gpu = (HELD.with(|h| h.get()) == 0).then(|| GPU.lock().unwrap_or_else(|e| e.into_inner()));
+    let r = pollster::block_on(Renderer::new_headless_with(
         w,
         h,
         HeadlessOptions {
@@ -13,7 +51,9 @@ pub fn renderer(w: u32, h: u32) -> Renderer {
             gpu_timing: false,
         },
     ))
-    .expect("software adapter (lavapipe) available")
+    .expect("software adapter (lavapipe) available");
+    HELD.with(|h| h.set(h.get() + 1));
+    GpuRenderer { r, _gpu: gpu }
 }
 
 pub fn assert_software(r: &Renderer) {

@@ -164,7 +164,7 @@ fn audio_check() -> Check {
         "audio",
         Status::Warn,
         "built without the `audio` feature (no live audio inputs)",
-        "optional: reinstall with `scripts/install.sh --features audio` (needs libasound2-dev on Linux)",
+        "optional: reinstall without `--no-audio` (needs libasound2-dev on Linux)",
     )
 }
 

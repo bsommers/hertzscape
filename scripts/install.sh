@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Hertzscape installer: --local (default), --global, or --prefix DIR.
 # Installs the `hertzscape` CLI (cargo install), the web viewer assets, and optionally the
-# native GUI clients (with .desktop entries) or the Electron desktop packages.
+# native GUI clients (with .desktop entries), a systemd service for the hub, or the Electron
+# desktop packages.
 # Idempotent; --uninstall removes only what the install manifest recorded.
 set -euo pipefail
 
@@ -19,6 +20,8 @@ WITH_CLIENT=0
 WITH_GPUI=0
 DESKTOP=0
 FEATURES=""
+NO_AUDIO=0
+SERVICE=0
 
 usage() {
   cat <<EOF
@@ -33,7 +36,14 @@ Scopes (pick one; default --local):
 Components (the CLI is always installed):
   --no-web           Skip the web viewer assets (installed by default; built from web/
                      when web/dist is missing and npm is available)
-  --features LIST    Extra cargo features for the CLI, e.g. audio or audio,sdr
+  --no-audio         Build the CLI without live audio inputs (audio is on by default and
+                     needs the ALSA headers on Linux: libasound2-dev / alsa-lib-devel)
+  --features LIST    Extra cargo features for the CLI, e.g. sdr
+  --service          Install a systemd service for the hub (hertzscape serve):
+                     --local: user unit ~/.config/systemd/user/$TOOL.service
+                     --global: system unit /etc/systemd/system/$TOOL.service
+                     Settings: $TOOL.env (kept on uninstall). Not enabled
+                     automatically; the installer prints the systemctl command.
   --with-client      Also install the Iced client (hertzscape-client) + .desktop entry
   --with-gpui        Also install the GPUI app (hertzscape-gpui) + .desktop entry
   --desktop          Build the Electron .deb/AppImage (npm run dist) and print how to
@@ -47,7 +57,8 @@ Options:
 
 Examples:
   scripts/install.sh                         # CLI + web viewer into ~/.local
-  scripts/install.sh --with-client --features audio
+  scripts/install.sh --with-client --service  # + Iced client + user service
+  sudo scripts/install.sh --global --service  # system-wide, with a hardened system service
   scripts/install.sh --prefix "\$HOME/opt/$TOOL"
   scripts/install.sh --uninstall
 EOF
@@ -68,6 +79,8 @@ while [ $# -gt 0 ]; do
     --features)
       [ $# -ge 2 ] || { echo "install.sh: error: --features needs a list" >&2; exit 2; }
       FEATURES="$2"; shift ;;
+    --no-audio) NO_AUDIO=1 ;;
+    --service) SERVICE=1 ;;
     --with-client) WITH_CLIENT=1 ;;
     --with-gpui) WITH_GPUI=1 ;;
     --desktop) DESKTOP=1 ;;
@@ -106,6 +119,20 @@ SHARE_DIR="$DATA_HOME/$TOOL"
 APPS_DIR="$DATA_HOME/applications"
 ICON_DIR="$DATA_HOME/icons/hicolor/scalable/apps"
 MANIFEST="$SHARE_DIR/install-manifest.tsv"
+case "$SCOPE" in
+  local)
+    CONFIG_HOME="$(abs_path "${XDG_CONFIG_HOME:-$HOME/.config}")"
+    UNIT_DIR="$CONFIG_HOME/systemd/user"
+    ENV_FILE="$CONFIG_HOME/$TOOL/$TOOL.env"
+    SYSTEMCTL=(systemctl --user) ;;
+  global)
+    UNIT_DIR=/etc/systemd/system
+    ENV_FILE="/etc/$TOOL/$TOOL.env"
+    SYSTEMCTL=(systemctl) ;;
+  prefix)
+    UNIT_DIR="" ENV_FILE="" SYSTEMCTL=() ;;
+esac
+UNIT_FILE="${UNIT_DIR:+$UNIT_DIR/$TOOL.service}"
 # cargo install --root R puts binaries in R/bin; when BIN_DIR is not "<R>/bin" (custom
 # XDG_BIN_HOME), install into a private root and copy the binaries over.
 if [ "$(basename "$BIN_DIR")" = bin ]; then
@@ -145,6 +172,14 @@ uninstall() {
     return 0
   fi
   local t a b l
+  # Services first: stop and disable them before their unit file goes away.
+  for l in "${OLD[@]}"; do
+    IFS=$'\t' read -r t a b <<<"$l"
+    if [ "$t" = s ] && command -v systemctl >/dev/null 2>&1; then
+      if [ "$b" = user ]; then run systemctl --user disable --now "$a" 2>/dev/null || true
+      else run systemctl disable --now "$a" 2>/dev/null || true; fi
+    fi
+  done
   for l in "${OLD[@]}"; do
     IFS=$'\t' read -r t a b <<<"$l"
     if [ "$t" = c ] && command -v cargo >/dev/null 2>&1 && [ -f "$b/.crates.toml" ]; then
@@ -171,6 +206,14 @@ uninstall() {
   done
   for a in "${drop[@]+"${drop[@]}"}"; do run rm -f "$a"; done
   run rm -f "$MANIFEST"
+  for l in "${OLD[@]}"; do
+    IFS=$'\t' read -r t a b <<<"$l"
+    if [ "$t" = s ] && command -v systemctl >/dev/null 2>&1; then
+      if [ "$b" = user ]; then run systemctl --user daemon-reload 2>/dev/null || true
+      else run systemctl daemon-reload 2>/dev/null || true; fi
+      if [ -n "$ENV_FILE" ] && [ -f "$ENV_FILE" ]; then note "kept your service settings: $ENV_FILE"; fi
+    fi
+  done
   # Directories we created, deepest first, only when empty.
   for l in "${OLD[@]}"; do
     IFS=$'\t' read -r t a b <<<"$l"
@@ -237,9 +280,10 @@ write_file() { # path mode content
 }
 
 # ---- components -----------------------------------------------------------------------
-cargo_install() { # package-dir package bin-name [features]
-  local dir="$1" pkg="$2" exe="$3" feats="${4:-}"
+cargo_install() { # package-dir package bin-name [features] [no-default-features: 0|1]
+  local dir="$1" pkg="$2" exe="$3" feats="${4:-}" nodef="${5:-0}"
   local args=(install --path "$REPO/$dir" --root "$CARGO_ROOT" --locked)
+  [ "$nodef" -eq 1 ] && args+=(--no-default-features)
   [ -n "$feats" ] && args+=(--features "$feats")
   [ "$FORCE" -eq 1 ] && args+=(--force)
   ensure_dir "$CARGO_ROOT/bin"
@@ -330,6 +374,86 @@ Keywords=spectrum;fft;analyzer;audio;sdr;
 "
 }
 
+install_service() {
+  local unit="$UNIT_FILE" web="$SHARE_DIR/web" mode=user hardening wanted
+  refuse_clobber "$unit"
+  if [ "$SCOPE" = global ]; then
+    mode=system
+    wanted=multi-user.target
+    # A throwaway user per start, read-only system, no home access. Audio needs /dev/snd
+    # (the audio group); recordings can go to the state dir (/var/lib/hertzscape).
+    hardening="DynamicUser=yes
+SupplementaryGroups=audio
+StateDirectory=$TOOL
+WorkingDirectory=/var/lib/$TOOL
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+UMask=0077"
+  else
+    wanted=default.target
+    # User services run in your session, so PipeWire/PulseAudio audio works. Namespace-based
+    # sandboxing is left out: it needs user namespaces, which Ubuntu restricts.
+    hardening="NoNewPrivileges=yes
+UMask=0077"
+  fi
+  write_file "$unit" 0644 "# Installed by hertzscape scripts/install.sh; settings live in $ENV_FILE
+[Unit]
+Description=Hertzscape spectrum analyzer hub (WebSocket + REST + web viewer)
+Documentation=https://github.com/bsommers/hertzscape
+After=network.target sound.target
+
+[Service]
+Type=simple
+EnvironmentFile=-$ENV_FILE
+Environment=HERTZSCAPE_WEB_DIR=$web
+ExecStart=$BIN_DIR/$TOOL serve \$HERTZSCAPE_ARGS
+Restart=on-failure
+RestartSec=2
+$hardening
+
+[Install]
+WantedBy=$wanted
+"
+  record s "$TOOL.service" "$mode"
+  # Settings: written once, never overwritten, kept on uninstall (they are yours).
+  if [ ! -e "$ENV_FILE" ]; then
+    local rec=""
+    if [ "$SCOPE" = global ]; then rec=" --record-dir /var/lib/$TOOL"; fi
+    ensure_dir "$(dirname "$ENV_FILE")"
+    if [ "$DRY_RUN" -eq 1 ]; then
+      echo "[dry-run] write $ENV_FILE (mode 0600)"
+    else
+      (umask 077 && cat > "$ENV_FILE" <<ENV
+# Hertzscape hub service settings, read by $TOOL.service. Edit, then:
+#   ${SYSTEMCTL[*]} restart $TOOL
+# Arguments for "hertzscape serve" (see: hertzscape serve --help). Examples:
+#   --source audio:default                 live input from the default audio device
+#   --source rtl_tcp://127.0.0.1:1234      an rtl_tcp SDR server
+HERTZSCAPE_ARGS=--source gen:multitone?f=1000&fs=48000 --port 7878$rec
+# A non-loopback bind (--bind 0.0.0.0) requires a token; clients then send it.
+#HERTZSCAPE_TOKEN=change-me
+ENV
+      )
+    fi
+  fi
+  if command -v systemctl >/dev/null 2>&1 && [ "$DRY_RUN" -eq 0 ]; then
+    "${SYSTEMCTL[@]}" daemon-reload 2>/dev/null || note "systemctl daemon-reload failed; run it yourself"
+  fi
+}
+
 build_desktop() {
   command -v npm >/dev/null 2>&1 || die "--desktop needs npm (Node.js) to run electron-builder"
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$REPO/target}"
@@ -366,6 +490,20 @@ fi
 check_writable "$BIN_DIR" "$SHARE_DIR" "$CARGO_ROOT"
 [ "$WITH_CLIENT" -eq 1 ] || [ "$WITH_GPUI" -eq 1 ] && check_writable "$APPS_DIR" "$ICON_DIR"
 
+if [ "$SERVICE" -eq 1 ]; then
+  [ "$SCOPE" != prefix ] || die "--service needs --local or --global (a --prefix install has no systemd unit dir)"
+  [ "$(uname -s)" = Linux ] || die "--service needs Linux with systemd"
+  command -v systemctl >/dev/null 2>&1 || note "systemctl not found: the unit is installed but nothing reloads systemd"
+  check_writable "$UNIT_DIR" "$(dirname "$ENV_FILE")"
+fi
+
+# Live audio (cpal/ALSA) is on by default; check the headers before a long build fails.
+if [ "$NO_AUDIO" -eq 0 ] && [ "$(uname -s)" = Linux ] && command -v pkg-config >/dev/null 2>&1 \
+  && ! pkg-config --exists alsa; then
+  msg="live audio needs the ALSA development headers (Debian/Ubuntu: sudo apt install libasound2-dev; Fedora: sudo dnf install alsa-lib-devel), or re-run with --no-audio"
+  if [ "$DRY_RUN" -eq 1 ]; then note "(dry-run) would fail: $msg"; else die "$msg"; fi
+fi
+
 # GPUI links against libxkbcommon-x11 on Linux; fail before installing anything.
 if [ "$WITH_GPUI" -eq 1 ] && [ "$(uname -s)" = Linux ] && command -v pkg-config >/dev/null 2>&1 \
   && ! pkg-config --exists xkbcommon-x11; then
@@ -399,7 +537,11 @@ on_exit() {
 trap on_exit EXIT
 
 ensure_dir "$SHARE_DIR"
-cargo_install apps/cli hertzscape "$TOOL" "$FEATURES"
+if [ "$NO_AUDIO" -eq 1 ]; then
+  cargo_install apps/cli hertzscape "$TOOL" "render${FEATURES:+,$FEATURES}" 1
+else
+  cargo_install apps/cli hertzscape "$TOOL" "$FEATURES"
+fi
 [ "$WITH_WEB" -eq 1 ] && install_web
 if [ "$WITH_CLIENT" -eq 1 ] || [ "$WITH_GPUI" -eq 1 ]; then install_icon; fi
 if [ "$WITH_CLIENT" -eq 1 ]; then
@@ -410,6 +552,8 @@ if [ "$WITH_GPUI" -eq 1 ]; then
   cargo_install apps/gpui hertzscape-gpui hertzscape-gpui
   install_desktop_entry hertzscape-gpui "Hertzscape (GPUI)" "Neon spectrum analyzer (GPUI app)" "$BIN_DIR/hertzscape-gpui"
 fi
+
+[ "$SERVICE" -eq 1 ] && install_service
 
 write_manifest
 trap - EXIT
@@ -428,3 +572,16 @@ Next steps:
   2. $BIN_DIR/$TOOL serve --source 'gen:sine?f=1000'    # then open http://127.0.0.1:7878/
   3. $BIN_DIR/$TOOL --help
 EOF
+if [ "$SERVICE" -eq 1 ]; then
+  sc="${SYSTEMCTL[*]}"
+  if [ "$SCOPE" = global ] && [ "$(id -u)" -ne 0 ]; then sc="sudo $sc"; fi
+  jc="journalctl"
+  [ "$SCOPE" = local ] && jc="journalctl --user"
+  cat >&2 <<EOF
+Service ($UNIT_FILE):
+  settings:                     $ENV_FILE
+  start now and at login/boot:  $sc enable --now $TOOL
+  status / logs:                $sc status $TOOL ; $jc -u $TOOL -f
+EOF
+  if [ "$SCOPE" = local ]; then echo "  keep it running after logout: loginctl enable-linger \$USER" >&2; fi
+fi

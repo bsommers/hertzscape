@@ -9,10 +9,12 @@ name = "hertzscape"
 path = "src/main.rs"
 
 [features]
-default = ["render"]
+default = ["render", "audio"]
 # Headless PNG output via sa-render (wgpu). Disable for a GPU-free build.
 render = ["dep:sa-render", "dep:pollster"]
-# Live audio inputs (cpal) and SoapySDR sources, passed through to sa-ingest.
+# Live audio inputs (cpal; on Linux needs libasound2-dev to build) and SoapySDR sources,
+# passed through to sa-ingest. Audio is on by default; build without it via
+# `--no-default-features --features render`.
 audio = ["sa-ingest/audio"]
 sdr = ["sa-ingest/sdr"]
 

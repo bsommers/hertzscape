@@ -1,8 +1,26 @@
 [package]
-name = "gridline-client"
+name = "hertzscape-client"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Hertzscape native desktop client (Iced): live spectrum views over WebSocket or local sources"
+
+[[bin]]
+name = "hertzscape-client"
+path = "src/main.rs"
 
 [dependencies]
 sa-core.workspace = true
+sa-proto.workspace = true
+sa-dsp.workspace = true
+sa-ingest.workspace = true
+sa-render.workspace = true
+sa-shaders = { path = "../../crates/sa-shaders" }
+serde_json.workspace = true
+iced = { version = "0.14", default-features = false, features = [
+    "wgpu", "x11", "wayland", "crisp", "web-colors", "tokio", "canvas", "image-without-codecs",
+] }
+tokio = { version = "1.40", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+tokio-tungstenite = "0.24"
+futures = "0.3"
+png = "0.18"

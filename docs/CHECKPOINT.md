@@ -18,7 +18,7 @@
 | T12 integration/soak/perf | **running** | W-02 live web e2e, X-01 check_surfaces.py (Iced/GPUI PENDING), T-01 soak, R-04 docs/perf.md |
 | T13 f64 precision (wire v1.1, TLV 4) | pending, **hold** | until T8 to T11 land: it refactors `SpectrumFrame` constructors used everywhere |
 | T14 zoom FFT | pending | after T13 |
-| TR1 gantt-swarm-tracker port | done | PR bsommers/gantt-swarm-tracker#1 (open); :4797 now served from the worktree; song in out/songs |
+| TR1 gantt-swarm-tracker port | done | PR bsommers/gantt-swarm-tracker#1 merged 0b483c3; :4797 now served from the worktree; song in out/songs |
 | TR2 build/swarm/meta-dev tracker ports | done | build-tracker pushed to main fcd671f; swarm-tracker PR #1 merged 55da81a; meta-dev-trackers PR #1 merged 2ba823c |
 
 The orchestrator verifies each agent's report itself (tests on the build host, or locally for GPU/browser), then commits. Agents never commit.

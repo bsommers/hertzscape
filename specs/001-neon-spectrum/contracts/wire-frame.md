@@ -18,6 +18,7 @@
 | 48+4n | … | TLVs | `u16 type, u16 len, bytes`; unknown types skipped; total msg ≤ 1 MiB |
 
 Defined TLVs: `1` band edges (f64[]), `2` source stats JSON (UTF-8, ≤ 4 KiB), `3` overload flag.
+Reserved (v1.1, task T13): `4` exact peak frequencies f64[] (one per Peaks data pair). Decoders that predate it skip it.
 Decoding errors: `Short`, `Magic`, `Version{major}`, `Kind(u8)`, `TooLarge{n}`, `LengthMismatch`, `BadTlv`.
 The TS decoder (`web/src/proto/decode.ts`) must produce identical results on `tests/fixtures/frames/*.glf`.
 

@@ -201,3 +201,32 @@ Each tier prints `TIER <name>: <passed>/<total>`. The gate fails on any failure,
 - Decimating bins for display must use max-hold per output bin, not averaging; averaging hides narrow carriers.
 - Frame timestamps come from the source clock, not wall clock, so file playback at 10× speed still scrolls correctly.
 - Electron sidecar ports: pick an ephemeral port and pass it via argv/IPC. Never hardcode 8080.
+
+## 10. Precision roadmap (added 2026-12-03; f32 accepted for v1.0)
+**Measured gap:** Peaks frames carry `[hz, db]` as f32. A 24-bit mantissa at ~100 MHz gives a step of ~8 Hz
+(T1 report). PowerDb bins are not affected: bin frequency = `f_start_hz + i·f_step_hz`, and both are f64 in the header.
+Resolution has two separate limits, with one task each:
+
+**T13: f64 precision on the wire and in the math (additive, wire v1.1)** (needs T7 merged, because it touches sa-core types used everywhere)
+- sa-core: `SpectrumFrame` gains `peak_hz_f64: Option<Vec<f64>>`. Constructors move to `SpectrumFrame::new(..)` + builder
+  so the next added field does not break every struct literal (do this refactor first, in the same task).
+- sa-proto: TLV `4` = f64[] exact peak frequencies (same order as data pairs). `ver_minor` = 1.
+  v1.0 decoders skip it (unknown TLV rule), and the f32 `data` stays filled, so old clients keep working.
+- sa-dsp: every frequency computation (bin centers, parabolic interpolation, band edges, center ± fs/2) runs in f64;
+  power and dB stay f32 (dB precision is not the limit).
+- Web/TS decoder + Iced/GPUI readouts prefer TLV 4 when present.
+- Tests: PR-01 peak at 100.000_001_5 MHz (fs 2.4 MHz, N=65536, zoom off) reported within interpolation error
+  (< 0.5 Hz at good SNR) via TLV 4; PR-02 a v1.0 decoder (golden fixture decoder pinned) decodes a v1.1 frame;
+  PR-03 a v1.1 decoder on a v1.0 frame falls back to f32 data; PR-04 fixtures regenerated + `check_generated.sh` green.
+
+**T14: Zoom FFT (frequency resolution, not number format)** (needs T13)
+- `AnalyzerConfig.zoom: Option<Zoom { center_hz: f64, span_hz: f64 }>` (serde default None, so it is backward compatible).
+- Pipeline: f64 NCO mix to the zoom center → polyphase/CIC + FIR decimation by `floor(fs/span)` → FFT. Resolution
+  becomes span/N instead of fs/N (e.g. 2.4 MS/s, span 10 kHz, N 4096 → 2.4 Hz bins vs 586 Hz).
+- NCO phase accumulates in f64 (or a u64 fixed-point phase) to avoid drift over long runs.
+- Views: the mesh/waterfall keep their texture contract, and only `f_start_hz`/`f_step_hz` change.
+- Tests: Z-01 two tones 5 Hz apart resolved at span 1 kHz; Z-02 NCO phase drift < 1e-6 rad after 1e9 samples;
+  Z-03 alias rejection ≥ 70 dB at the decimated band edge; Z-04 boundaries (span > fs → ConfigError, span ≤ 0).
+
+Optional later (no task yet): f64 `data` frame kind for scientific export (CLI `analyze --json --f64`) if a user needs
+dB beyond f32 (~1e-7 relative). The display path never needs it.

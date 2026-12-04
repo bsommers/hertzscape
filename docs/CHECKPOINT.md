@@ -1,16 +1,58 @@
-# Checkpoint — 2026-12-03
-- Spec/plan/contracts: specs/001-neon-spectrum/. Tracker: .tracker/ served on :8791 (LAN).
-- Done: T0 scaffold (commit 7218dc0). sa-core holds shared types + Source trait.
-- Running wave 1: T1 sa-dsp, T2 sa-proto, T3 sa-shaders, T4 sa-ingest (agents don't commit; orchestrator commits per wave).
-- Next waves: W2 = T5 sa-render (T1,T3), T6 sa-wasm+TS decoder (T1,T2), T7 server+CLI (T2,T4), T8 web viewer (T3,T6 — start web shell early).
-- Added T13 (f64 precision, wire v1.1 TLV 4) and T14 (zoom FFT), after T7; plan §10. scripts/tracker_add.py adds/retitles tracker tasks.
-  W3 = T9 Iced client (T5,T7), T10 electron (T7,T8), T11 gpui (T5,T7). W4 = T12 integration.
-- Remote build host refused SSH; building locally with CARGO_TARGET_DIR=/datanapps/cargo-target/spectrum-analyzer.
-- 2026-12-03 later: T1–T4 done+committed (efcbc16). T5 render, T6 wasm, T7 server+CLI running. Builds go to the remote host via `HERTZSCAPE_BUILD_HOST=<host> HERTZSCAPE_REMOTE_DIR=sync-<task> scripts/remote.sh …` (GPU/browser tests local).
-- Dashboards (LAN): build-tracker :8791 (`serve.py`), gantt-swarm-tracker :4797 (`~/src/tools/gantt-swarm-tracker/bin/serve.mjs --root . --host 0.0.0.0 --port 4797`), fed by `scripts/gantt_bridge.py` (background). Port 4780 is another project's tracker.
-- Name: Hertzscape (commit 341025f). Running: T5 render (pinned to wgpu 27 for Iced), T7 server+CLI, T8 web, T9 Iced client, T10 Electron, T11 GPUI. Remaining after: T12 integration (+D-11 done), T13 f64 precision (after T7), T14 zoom FFT.
-- Env: HERTZSCAPE_BUILD_HOST / HERTZSCAPE_REMOTE_DIR (legacy GRIDLINE_* accepted by scripts/remote.sh).
-- T5+T7 committed (6af71c7). Running: T8 web, T9 Iced, T10 Electron, T11 GPUI; TR1/TR2 tracker ports in /datanapps/work/trackers/* worktrees (branches from origin; orchestrator commits/pushes: main where safe, PR where owner has overlapping local edits).
-- T13 (f64 precision) deferred until T8–T11 land: its SpectrumFrame constructor refactor would break in-flight agents.
-- Follow-up: wire `hertzscape analyze --png` to sa-render (T7 left it as "no renderer").
-- Token collector (scripts/token_collector.py, bg) + .tracker/agents.map.json (local, gitignored) feed gantt token lanes.
+# Checkpoint: 2026-12-04 (before /compact)
+
+## Project
+**Hertzscape**, a neon Tron-style spectrum analyzer: a Rust DSP core with server and CLI, plus four front-ends (web, Iced, Electron, GPUI).
+- Spec, plan and contracts: `specs/001-neon-spectrum/` (plan.md §4 contracts, §6 test matrix, §10 precision roadmap; rust-api.rs is authoritative).
+- Agent rules: `AGENTS.md`, symlinked as `CLAUDE.md`. Internal crate names `sa-*` and the wire magic `GLF1` stay unchanged on purpose.
+
+## Task state
+| Task | State | Notes |
+|---|---|---|
+| T0 scaffold, T1 sa-dsp, T2 sa-proto, T3 sa-shaders, T4 sa-ingest, T6 sa-wasm | done, committed | |
+| T5 sa-render | done, committed | wgpu **27** (to match iced 0.14); 7 lavapipe goldens; p95 GPU 0.81 ms (4 meshes) |
+| T7 sa-server + `hertzscape` CLI | done, committed | `analyze --png` wired to sa-render (55a5b51) |
+| T10 Electron | done, committed | token via `HERTZSCAPE_TOKEN` env + preload bridge; CSP allows only the sidecar ws |
+| T8 web viewer | **running** (local) | told to use `window.hertzscape.getConnection()` for the token inside Electron |
+| T9 Iced client | **running** | Stage A = 2D views; Stage B = sa-render through `iced::widget::shader` (unblocked) |
+| T11 GPUI app | **running** | Stage A = 2D; Stage B = sa-render offscreen RGBA → GPUI image (unblocked) |
+| T12 integration/soak/perf | pending | needs T8 to T11. Includes W-02 live, X-01 surfaces matrix, T-01 soak |
+| T13 f64 precision (wire v1.1, TLV 4) | pending, **hold** | until T8 to T11 land: it refactors `SpectrumFrame` constructors used everywhere |
+| T14 zoom FFT | pending | after T13 |
+| TR1 gantt-swarm-tracker port | **running** | worktree `/datanapps/work/trackers/gantt-swarm-tracker`, branch `feat/tokens-music-songs` |
+| TR2 build/swarm/meta-dev tracker ports | done | build-tracker pushed to main fcd671f; swarm-tracker PR #1 merged 55da81a; meta-dev-trackers PR #1 merged 2ba823c |
+
+The orchestrator verifies each agent's report itself (tests on the build host, or locally for GPU/browser), then commits. Agents never commit.
+
+## When TR1 finishes
+- Review the diff, then run `npm test` in the worktree.
+- Commit there. Push the branch and **open a PR** against bsommers/gantt-swarm-tracker main. The owner has uncommitted edits to `dashboard/index.html` in `~/src/tools/gantt-swarm-tracker`, so it stays a PR unless the user says merge. Push with the bsommers token per command: `GH_BS_TOKEN=$(gh auth token --user bsommers)` plus a credential.helper that echoes it. Never `gh auth switch`.
+- Then restart the gantt server (:4797) with `--claude-tokens` if useful, and report:
+  - the song files in `out/songs/` (hertzscape-build-*.wav/.mp3), which are a re-render from the event and token history, not a recording;
+  - the root cause of the missing token display.
+- `~/src/gantt-swarm-tracker` is a stale second clone of the same repo. Pull it ff-only only if clean.
+
+## Running background processes (restart if missing)
+- build-tracker dashboard: `python3 ~/src/tools/build-tracker/serve.py --dir .tracker --host 0.0.0.0 --port 8791`, at http://<lan-ip>:8791
+- gantt dashboard: `node ~/src/tools/gantt-swarm-tracker/bin/serve.mjs --root . --host 0.0.0.0 --port 4797 --code-dirs crates,apps,web,shaders,electron`, at http://<lan-ip>:4797 (port 4780 belongs to another project)
+- `scripts/gantt_bridge.py --interval 2` mirrors status.json → gantt events and plan.
+- `scripts/token_collector.py --interval 5` reads usage fields from the transcripts listed in `.tracker/agents.map.json` (local, gitignored; maps task → transcript path, which identifies each agent) and writes `.tracker/tokens/` and `token-timeline.jsonl`.
+- New agents: `scripts/tracker_add.py <ID> "<title>"`, add a transcript path to agents.map.json, and add WAVE/ROLE entries in `scripts/gantt_plan.py`.
+
+## Build host
+- Use `HERTZSCAPE_BUILD_HOST=<build-host> HERTZSCAPE_REMOTE_DIR=sync-<task> scripts/remote.sh <cmd>`. It rsyncs, runs remotely, and falls back to local.
+- Reachability is intermittent: plain `ssh <build-host>` usually works, `-4` is refused, and `<build-host>` worked for T7. Never write the host name into repo files.
+- GPU/visual tests, browser tests, Electron and GUI screenshots run locally (AMD RADV GPUs + lavapipe).
+
+## Decisions (with reasons)
+- Name: Hertzscape ("gridline" was taken on crates.io and npm; Tron and Lightcycle avoided as trademarks).
+- Rust UI: Iced (user). sa-render is pinned to wgpu 27 so Iced's shader widget shares the device.
+- Parity: `sa_dsp::FftBackend::Scalar` is a runtime switch, not a cargo feature, so workspace feature unification can't undo it. sa-wasm forces it. Max diff 1.9e-5 dB over 140 dB.
+- Precision: f32 is fine for v1. T13 adds f64 peak TLV 4 and T14 adds zoom FFT (plan §10).
+- Pricing (all trackers): Claude 5 list prices as of 2026-11-03 plus legacy rows; cache writes ×2.0 (1-hour TTL), or ×1.25 with `TRACKER_CACHE_TTL=5m`. An unknown version is priced as its family's newest and flagged unverified.
+
+## Open follow-ups
+- Electron: "Open Server URL" needs the CSP widened for remote servers. A SIGKILL of the main process can orphan the sidecar.
+- sa-ingest: the `sdr` feature has never been compiled (no libSoapySDR here).
+- Tunnel view renders as a Mesh3d, because mesh_surface.wgsl has no cylindrical mapping.
+- meta-dev-trackers: `tests/fixtures/existing-tracker` was never committed (2 gate stages fail on origin/main). The studio could get token-rate melody (about half a day).
+- Workspace warning: unused `rust-version` in `[workspace.package]` (harmless).

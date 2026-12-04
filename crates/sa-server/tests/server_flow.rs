@@ -219,7 +219,11 @@ async fn s07_network_source_reconnects_after_disconnect() {
     let o = srv.hub.open_boxed("fake:net", Box::new(src)).unwrap();
     let mut ws = connect_hello(srv.addr).await;
     subscribe(&mut ws, o.stream_ids.clone(), None).await;
-    assert!(!collect_frames(&mut ws, Duration::from_millis(300)).await.is_empty());
+    assert!(
+        !collect_frames(&mut ws, Duration::from_millis(300))
+            .await
+            .is_empty()
+    );
 
     fail.store(true, Ordering::SeqCst);
     match recv_ctrl(&mut ws).await {

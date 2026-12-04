@@ -4,6 +4,10 @@
 //! Each `<name>.glf` has a `<name>.json` sidecar with the expected decoded values.
 //! `seq` and `t_ns` are decimal strings (u64 exceeds JS safe integers); all floats are exactly
 //! representable so a JSON number compares equal after `Math.fround` (f32) or as-is (f64).
+//!
+//! Wire v1.1 (T13): every fixture is encoded with `ver_minor` 1 except `peaks_v1_0`, which is
+//! byte-for-byte what a v1.0 encoder emitted (ver_minor 0, no TLV 4). `peaks_f64` carries TLV 4
+//! with frequencies that f32 cannot represent, so a decoder that ignores TLV 4 visibly differs.
 
 use crate::frame::{FLAG_TLVS, encode_with_stats};
 use sa_core::{FrameKind, SpectrumFrame};
@@ -12,20 +16,14 @@ use serde_json::{Value, json};
 const STATS: &str = r#"{"frames_out":42,"sanitized_samples":3,"dropped_blocks":1}"#;
 
 fn base(kind: FrameKind, data: Vec<f32>) -> SpectrumFrame {
-    SpectrumFrame {
-        seq: (1u64 << 40) + kind as u64,
-        t_ns: 1_234_567_890_123 + kind as u64,
-        stream_id: kind as u16 - 1,
-        kind,
-        f_start_hz: 0.0,
-        f_step_hz: 0.0,
-        data,
-        complex_source: false,
-        fftshifted: false,
-        band_edges_hz: None,
-        overload: false,
-    }
+    SpectrumFrame::new(kind, data)
+        .with_seq((1u64 << 40) + kind as u64)
+        .with_t_ns(1_234_567_890_123 + kind as u64)
+        .with_stream_id(kind as u16 - 1)
 }
+
+/// `peaks_f64` frequencies: exact in f64, not representable in f32 (f32 spacing at 1e8 is 8 Hz).
+pub const PEAKS_F64_HZ: [f64; 3] = [100_000_001.5, 433_920_000.25, 1_575_420_000.125];
 
 /// The frames behind the fixtures: (name, frame, stats TLV, raw extra TLVs appended).
 fn cases() -> Vec<(&'static str, SpectrumFrame, Option<&'static str>, Vec<u8>)> {
@@ -46,6 +44,26 @@ fn cases() -> Vec<(&'static str, SpectrumFrame, Option<&'static str>, Vec<u8>)> 
         FrameKind::Peaks,
         vec![1000.0, -3.0, 2000.0, -9.5, 3000.0, -15.75],
     );
+
+    let mut peaks_f64 = base(
+        FrameKind::Peaks,
+        vec![
+            PEAKS_F64_HZ[0] as f32,
+            -3.0,
+            PEAKS_F64_HZ[1] as f32,
+            -9.5,
+            PEAKS_F64_HZ[2] as f32,
+            -15.75,
+        ],
+    );
+    peaks_f64.seq += 100;
+    peaks_f64.complex_source = true;
+    peaks_f64.peak_hz_f64 = Some(PEAKS_F64_HZ.to_vec());
+
+    // What a v1.0 encoder sent for the same peaks: f32 hz only (ver_minor patched to 0 below).
+    let mut peaks_v1_0 = peaks_f64.clone();
+    peaks_v1_0.seq += 1;
+    peaks_v1_0.peak_hz_f64 = None;
 
     let time = base(
         FrameKind::TimeSamples,
@@ -75,6 +93,8 @@ fn cases() -> Vec<(&'static str, SpectrumFrame, Option<&'static str>, Vec<u8>)> 
         ("power_db", power, None, vec![]),
         ("bands_db", bands, None, vec![]),
         ("peaks", peaks, None, vec![]),
+        ("peaks_f64", peaks_f64, None, vec![]),
+        ("peaks_v1_0", peaks_v1_0, None, vec![]),
         ("time_samples", time, None, vec![]),
         ("iq_points", iq, None, vec![]),
         ("bands_db_edges", edges, None, vec![]),
@@ -96,7 +116,10 @@ pub fn golden_files() -> Vec<(&'static str, Vec<u8>, String)> {
                 bytes[7] |= FLAG_TLVS;
                 bytes.extend_from_slice(&extra);
             }
-            let sidecar = json!({
+            if name.ends_with("_v1_0") {
+                bytes[5] = 0;
+            }
+            let mut sidecar = json!({
                 "file": format!("{name}.glf"),
                 "byte_len": bytes.len(),
                 "seq": f.seq.to_string(),
@@ -104,15 +127,19 @@ pub fn golden_files() -> Vec<(&'static str, Vec<u8>, String)> {
                 "stream_id": f.stream_id,
                 "kind": kind_name(f.kind),
                 "kind_u8": f.kind as u8,
+                "ver_minor": bytes[5],
                 "f_start_hz": f.f_start_hz,
                 "f_step_hz": f.f_step_hz,
                 "complex_source": f.complex_source,
                 "fftshifted": f.fftshifted,
                 "overload": f.overload,
                 "band_edges_hz": f.band_edges_hz,
+                "peak_hz_f64": f.peak_hz_f64,
                 "stats_json": stats,
                 "data": f.data,
             });
+            // Sorted keys whatever `serde_json/preserve_order` feature unification decides.
+            sidecar.sort_all_objects();
             let mut text = serde_json::to_string_pretty(&sidecar).expect("json");
             text.push('\n');
             (name, bytes, text)

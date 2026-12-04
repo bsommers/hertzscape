@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 0 | 4 | magic | ASCII `GLF1` |
 | 4 | 1 | ver_major | 1. Decoders reject != 1 |
-| 5 | 1 | ver_minor | additive changes only |
+| 5 | 1 | ver_minor | additive changes only. Encoders write 1 (v1.1); decoders accept any value |
 | 6 | 1 | kind | FrameKind (1..=5); unknown → `DecodeError::Kind` |
 | 7 | 1 | flags | bit0 = complex source, bit1 = fftshifted, bit2 = has TLVs |
 | 8 | 2 | stream_id | u16 |
@@ -17,8 +17,8 @@
 | 48 | 4n | data | f32[n] |
 | 48+4n | … | TLVs | `u16 type, u16 len, bytes`; unknown types skipped; total msg ≤ 1 MiB |
 
-Defined TLVs: `1` band edges (f64[]), `2` source stats JSON (UTF-8, ≤ 4 KiB), `3` overload flag.
-Reserved (v1.1, task T13): `4` exact peak frequencies f64[] (one per Peaks data pair). Decoders that predate it skip it.
+Defined TLVs: `1` band edges (f64[]), `2` source stats JSON (UTF-8, ≤ 4 KiB), `3` overload flag,
+`4` (v1.1) exact peak frequencies f64[] (one per Peaks data pair). Decoders that predate TLV 4 skip it.
 Decoding errors: `Short`, `Magic`, `Version{major}`, `Kind(u8)`, `TooLarge{n}`, `LengthMismatch`, `BadTlv`.
 The TS decoder (`web/src/proto/decode.ts`) must produce identical results on `tests/fixtures/frames/*.glf`.
 
@@ -39,3 +39,19 @@ REST mirror: `GET /api/sources`, `POST /api/open`, `POST /api/configure`, `GET /
 - Stats TLV is exposed via `decode_ext` → `Decoded { frame, stats_json }` and `encode_with_stats`.
 - Control: `list_sources`, `pause`, `resume` serialize as `{"op":"pause"}` (empty struct variants); unknown fields are rejected. Optional: `token`, `max_bins`, `message`, `stats`.
 - Golden fixtures: `tests/fixtures/frames/*.glf` + `.json` sidecars (`seq`/`t_ns` as decimal strings for JS safety).
+
+## As-built: wire v1.1 (T13, 2026-12-04)
+- `ver_minor` = 1. The only addition is TLV 4; a v1.0 decoder skips it (unknown TLV rule) and still reads the f32
+  `[hz, db]` pairs in `data`, which v1.1 encoders keep filled (f32-rounded hz).
+- TLV 4 payload: `f64[len/8]` little-endian, one exact frequency per Peaks data pair, same order. Validation (strict,
+  like TLVs 1–3): kind must be Peaks, `len == 8 * (n / 2)`, at most once; otherwise `BadTlv`. Encoders refuse a
+  mismatched `peak_hz_f64` with `EncodeError::BadPeakHz { got, expected }`.
+- Size: bounded by the u16 TLV length (≤ 8191 peaks) and by `n` (the count must equal n/2), so the decoder never
+  allocates more than the input. sa-dsp emits ≤ `limits::MAX_PEAKS` (32) peaks = 256 bytes. `sa_core::limits` is
+  unchanged: no new cap is needed because TLV 4 can never exceed the existing per-TLV u16 and 1 MiB message caps.
+- Consumers prefer TLV 4: Rust `SpectrumFrame::peak_hz(i)`, TS `peakHz(frame, i)` (web/src/proto/decode.ts); both fall
+  back to the f32 value for v1.0 frames. Used by the web store, Iced and GPUI peak readouts and `hertzscape analyze`.
+- Fixtures: every golden frame is now encoded as v1.1 (byte 5 = 1); `peaks_f64` carries TLV 4 with frequencies f32
+  cannot represent; `peaks_v1_0` is byte-for-byte a v1.0 frame (byte 5 = 0, no TLV 4). Sidecars gained `ver_minor`
+  and `peak_hz_f64`, and their keys are explicitly sorted (independent of `serde_json/preserve_order` unification).
+- Pinned v1.0 decoders for PR-02: `crates/sa-proto/tests/support/v1_0_decoder.rs`, `web/tests/support/decode_v1_0.ts`.

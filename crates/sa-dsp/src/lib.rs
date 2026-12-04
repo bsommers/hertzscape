@@ -3,6 +3,10 @@
 //! `Analyzer` turns source `Block`s of any size into rate-limited `SpectrumFrame`s:
 //! windowed FFT with overlap, coherent-gain-corrected dB (a full-scale sine reads 0 dBFS),
 //! averaging, bands, peaks, and optional time / IQ frames. It never panics on hostile input.
+//!
+//! Precision (T13): every frequency (bin centres, parabolic peak offset, band edges,
+//! centre ± fs/2) is computed in f64; power and dB stay f32. Peaks frames carry the exact f64
+//! frequencies in `peak_hz_f64` (wire TLV 4) next to the f32 copies in `data`.
 
 use num_complex::Complex32;
 use rustfft::{Fft, FftPlanner, FftPlannerScalar};
@@ -557,19 +561,11 @@ impl Analyzer {
     }
 
     fn frame(&self, seq: u64, t: f64, stream_id: u16, kind: FrameKind) -> SpectrumFrame {
-        SpectrumFrame {
-            seq,
-            t_ns: t.max(0.0) as u64,
-            stream_id,
-            kind,
-            f_start_hz: 0.0,
-            f_step_hz: 0.0,
-            data: Vec::new(),
-            complex_source: self.mode == Mode::Complex,
-            fftshifted: false,
-            band_edges_hz: None,
-            overload: false,
-        }
+        SpectrumFrame::new(kind, Vec::new())
+            .with_seq(seq)
+            .with_t_ns(t.max(0.0) as u64)
+            .with_stream_id(stream_id)
+            .with_complex_source(self.mode == Mode::Complex)
     }
 
     fn emit(&self, stream: &Stream, stream_id: u16, t: f64, out: &mut Vec<SpectrumFrame>) {
@@ -630,10 +626,14 @@ impl Analyzer {
         if self.cfg.peaks > 0 {
             let mut pk = self.frame(stream.seq, t, stream_id, FrameKind::Peaks);
             pk.overload = overload;
-            pk.data = find_peaks(&db, self.cfg.peaks as usize, self.db_floor)
-                .into_iter()
-                .flat_map(|(bin, level)| [(f0 + bin * step) as f32, level])
+            let peaks = find_peaks(&db, self.cfg.peaks as usize, self.db_floor);
+            let hz: Vec<f64> = peaks.iter().map(|(bin, _)| f0 + bin * step).collect();
+            pk.data = hz
+                .iter()
+                .zip(&peaks)
+                .flat_map(|(h, (_, level))| [*h as f32, *level])
                 .collect();
+            pk.peak_hz_f64 = Some(hz);
             out.push(pk);
         }
 
@@ -668,7 +668,7 @@ impl Analyzer {
 }
 
 /// Top `k` local maxima above `floor`, as (fractional bin, dB) via parabolic interpolation,
-/// strongest first.
+/// strongest first. The bin offset is computed in f64 (the dB inputs are f32).
 fn find_peaks(db: &[f32], k: usize, floor: f32) -> Vec<(f64, f32)> {
     if db.len() < 3 {
         return Vec::new();
@@ -680,14 +680,14 @@ fn find_peaks(db: &[f32], k: usize, floor: f32) -> Vec<(f64, f32)> {
     cand.truncate(k);
     cand.into_iter()
         .map(|i| {
-            let (a, b, c) = (db[i - 1], db[i], db[i + 1]);
+            let (a, b, c) = (f64::from(db[i - 1]), f64::from(db[i]), f64::from(db[i + 1]));
             let denom = a - 2.0 * b + c;
             let p = if denom.abs() > 1e-12 {
                 (0.5 * (a - c) / denom).clamp(-0.5, 0.5)
             } else {
                 0.0
             };
-            (i as f64 + p as f64, b - 0.25 * (a - c) * p)
+            (i as f64 + p, (b - 0.25 * (a - c) * p) as f32)
         })
         .collect()
 }

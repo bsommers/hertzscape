@@ -19,8 +19,10 @@
   "kind": "iq_points",
   "kind_u8": 5,
   "overload": false,
+  "peak_hz_f64": null,
   "seq": "1099511627781",
   "stats_json": null,
   "stream_id": 4,
-  "t_ns": "1234567890128"
+  "t_ns": "1234567890128",
+  "ver_minor": 1
 }

@@ -6,7 +6,8 @@
 
 export const MAGIC = Uint8Array.of(0x47, 0x4c, 0x46, 0x31); // "GLF1"
 export const VER_MAJOR = 1;
-export const VER_MINOR = 0;
+/** v1.1 added TLV 4 (exact f64 peak frequencies). Any minor version is accepted. */
+export const VER_MINOR = 1;
 export const HEADER_LEN = 48;
 export const FLAG_COMPLEX = 1 << 0;
 export const FLAG_FFTSHIFTED = 1 << 1;
@@ -14,6 +15,8 @@ export const FLAG_TLVS = 1 << 2;
 export const TLV_BAND_EDGES = 1;
 export const TLV_STATS = 2;
 export const TLV_OVERLOAD = 3;
+/** v1.1: exact f64 peak frequencies, Peaks frames only, one per [hz, db] data pair. */
+export const TLV_PEAK_HZ_F64 = 4;
 export const MAX_STATS_JSON = 4096;
 /** sa_core::limits::MAX_FRAME_VALUES */
 export const MAX_FRAME_VALUES = 262_144;
@@ -59,6 +62,8 @@ export interface SpectrumFrame {
   band_edges_hz: Float64Array | null;
   /** TLV 3. */
   overload: boolean;
+  /** TLV 4 (wire v1.1, Peaks only): exact peak frequencies, one per `[hz, db]` pair. Prefer via `peakHz`. */
+  peak_hz_f64: Float64Array | null;
 }
 
 export type DecodeError =
@@ -144,6 +149,7 @@ export function decode(input: ArrayBufferLike | ArrayBufferView, opts: DecodeOpt
     fftshifted: (flags & FLAG_FFTSHIFTED) !== 0,
     band_edges_hz: null,
     overload: false,
+    peak_hz_f64: null,
   };
   let statsJson: string | null = null;
   let seenOverload = false;
@@ -180,11 +186,33 @@ export function decode(input: ArrayBufferLike | ArrayBufferView, opts: DecodeOpt
         frame.overload = dv.getUint8(bodyOff) !== 0;
         break;
       }
+      case TLV_PEAK_HZ_F64: {
+        // Strict like the other known TLVs: Peaks only, one f64 per data pair, once.
+        if (kindU8 !== FrameKind.Peaks || tlen !== 8 * Math.floor(n / 2) || frame.peak_hz_f64 !== null) {
+          return fail({ kind: "bad_tlv" });
+        }
+        const hz = new Float64Array(tlen / 8);
+        for (let i = 0; i < hz.length; i++) hz[i] = dv.getFloat64(bodyOff + 8 * i, true);
+        frame.peak_hz_f64 = hz;
+        break;
+      }
       default:
         break; // unknown: skip (forward compatible)
     }
   }
   return { ok: true, frame, stats_json: statsJson };
+}
+
+/**
+ * Frequency of peak `i` in a Peaks frame: the exact f64 from TLV 4 when present (wire v1.1),
+ * else the f32 `hz` in `data` (v1.0 frames). `undefined` when `i` is out of range.
+ * Mirrors `SpectrumFrame::peak_hz` in sa-core.
+ */
+export function peakHz(f: SpectrumFrame, i: number): number | undefined {
+  const count = Math.floor(f.data.length / 2);
+  if (i < 0 || i >= count) return undefined;
+  const exact = f.peak_hz_f64;
+  return exact !== null && exact.length === count ? exact[i] : f.data[2 * i];
 }
 
 /** Human-readable message for a DecodeError (same wording as the Rust `Display`). */

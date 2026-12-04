@@ -34,6 +34,7 @@ function frame(kind: SpectrumFrame["kind"], data: number[], extra: Partial<Spect
     fftshifted: false,
     band_edges_hz: null,
     overload: false,
+    peak_hz_f64: null,
     ...extra,
   };
 }

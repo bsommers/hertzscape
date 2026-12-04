@@ -43,8 +43,10 @@
   "kind": "time_samples",
   "kind_u8": 4,
   "overload": false,
+  "peak_hz_f64": null,
   "seq": "1099511627780",
   "stats_json": null,
   "stream_id": 3,
-  "t_ns": "1234567890127"
+  "t_ns": "1234567890127",
+  "ver_minor": 1
 }

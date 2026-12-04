@@ -223,19 +223,9 @@ mod tests {
     #[test]
     fn c01_feed_caps_and_drains() {
         let feed = Feed::default();
-        let f = Arc::new(SpectrumFrame {
-            seq: 0,
-            t_ns: 0,
-            stream_id: 0,
-            kind: sa_core::FrameKind::PowerDb,
-            f_start_hz: 0.0,
-            f_step_hz: 1.0,
-            data: vec![0.0],
-            complex_source: false,
-            fftshifted: false,
-            band_edges_hz: None,
-            overload: false,
-        });
+        let f = Arc::new(
+            SpectrumFrame::new(sa_core::FrameKind::PowerDb, vec![0.0]).with_freq(0.0, 1.0),
+        );
         for _ in 0..FEED_CAP + 10 {
             feed.push(f.clone());
         }

@@ -105,19 +105,9 @@ mod tests {
     }
 
     fn frame(seq: u64) -> SpectrumFrame {
-        SpectrumFrame {
-            seq,
-            t_ns: 0,
-            stream_id: 0,
-            kind: FrameKind::PowerDb,
-            f_start_hz: 0.0,
-            f_step_hz: 10.0,
-            data: vec![-80.0, -10.0, -70.0],
-            complex_source: false,
-            fftshifted: false,
-            band_edges_hz: None,
-            overload: false,
-        }
+        SpectrumFrame::new(FrameKind::PowerDb, vec![-80.0, -10.0, -70.0])
+            .with_seq(seq)
+            .with_freq(0.0, 10.0)
     }
 
     #[test]

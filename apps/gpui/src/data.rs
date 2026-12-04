@@ -523,19 +523,10 @@ mod tests {
     use tokio::net::TcpListener;
 
     fn frame(seq: u64, kind: FrameKind) -> SpectrumFrame {
-        SpectrumFrame {
-            seq,
-            t_ns: seq * 1000,
-            stream_id: 0,
-            kind,
-            f_start_hz: 0.0,
-            f_step_hz: 10.0,
-            data: vec![-60.0, -20.0, -80.0, -90.0],
-            complex_source: false,
-            fftshifted: false,
-            band_edges_hz: None,
-            overload: false,
-        }
+        SpectrumFrame::new(kind, vec![-60.0, -20.0, -80.0, -90.0])
+            .with_seq(seq)
+            .with_t_ns(seq * 1000)
+            .with_freq(0.0, 10.0)
     }
 
     fn recv(link: &DataLink, timeout: Duration) -> Option<Event> {

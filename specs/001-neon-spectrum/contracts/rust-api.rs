@@ -76,7 +76,11 @@ pub enum ConfigError {
 #[repr(u8)]
 pub enum FrameKind { PowerDb = 1, BandsDb = 2, Peaks = 3, TimeSamples = 4, IqPoints = 5 }
 
+/// As-built (T13): `#[non_exhaustive]`; build with `SpectrumFrame::new(kind, data)` + `with_*`.
+/// Struct literals (including `..base` update syntax) are not allowed outside sa-core, so adding
+/// a field is not a breaking change. Fields stay `pub` for reads and in-place mutation.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct SpectrumFrame {
     pub seq: u64,
     pub t_ns: u64,
@@ -86,6 +90,31 @@ pub struct SpectrumFrame {
     pub f_step_hz: f64,    // 0 for non-uniform bands (edges carried in BandsDb TLV)
     /// PowerDb: dB per bin. BandsDb: dB per band. Peaks: [hz, db]*. TimeSamples: samples. IqPoints: [i, q]*.
     pub data: Vec<f32>,
+    pub complex_source: bool,             // flags bit0
+    pub fftshifted: bool,                 // flags bit1
+    pub band_edges_hz: Option<Vec<f64>>,  // TLV 1
+    pub overload: bool,                   // TLV 3
+    /// Wire v1.1 (T13), TLV 4: exact peak frequencies, Peaks only, one per [hz, db] pair in `data`.
+    pub peak_hz_f64: Option<Vec<f64>>,
+}
+impl SpectrumFrame {
+    /// Every other field zero / false / None.
+    pub fn new(kind: FrameKind, data: Vec<f32>) -> Self { unimplemented!() }
+    pub fn with_seq(self, seq: u64) -> Self { unimplemented!() }
+    pub fn with_t_ns(self, t_ns: u64) -> Self { unimplemented!() }
+    pub fn with_stream_id(self, id: u16) -> Self { unimplemented!() }
+    pub fn with_kind(self, kind: FrameKind) -> Self { unimplemented!() }
+    pub fn with_freq(self, f_start_hz: f64, f_step_hz: f64) -> Self { unimplemented!() }
+    pub fn with_data(self, data: Vec<f32>) -> Self { unimplemented!() }
+    pub fn with_complex_source(self, b: bool) -> Self { unimplemented!() }
+    pub fn with_fftshifted(self, b: bool) -> Self { unimplemented!() }
+    pub fn with_band_edges(self, e: Option<Vec<f64>>) -> Self { unimplemented!() }
+    pub fn with_overload(self, b: bool) -> Self { unimplemented!() }
+    pub fn with_peak_hz_f64(self, hz: Option<Vec<f64>>) -> Self { unimplemented!() }
+    /// data.len() / 2
+    pub fn peak_count(&self) -> usize { unimplemented!() }
+    /// Peak i's frequency: `peak_hz_f64[i]` when present with the right length, else data[2i] as f64.
+    pub fn peak_hz(&self, i: usize) -> Option<f64> { unimplemented!() }
 }
 
 // ---------- sa-dsp ----------

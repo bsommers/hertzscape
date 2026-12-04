@@ -65,10 +65,7 @@ fn ramp(n: usize, seq: u64) -> Vec<f32> {
 }
 
 fn kind_frame(kind: FrameKind, seq: u64, data: Vec<f32>) -> SpectrumFrame {
-    SpectrumFrame {
-        kind,
-        ..power_frame(seq, data)
-    }
+    power_frame(seq, data).with_kind(kind)
 }
 
 fn run(r: &mut Renderer, bins: usize, frames: u64) {

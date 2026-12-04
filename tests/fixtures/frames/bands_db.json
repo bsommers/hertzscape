@@ -15,8 +15,10 @@
   "kind": "bands_db",
   "kind_u8": 2,
   "overload": false,
+  "peak_hz_f64": null,
   "seq": "1099511627778",
   "stats_json": null,
   "stream_id": 1,
-  "t_ns": "1234567890125"
+  "t_ns": "1234567890125",
+  "ver_minor": 1
 }

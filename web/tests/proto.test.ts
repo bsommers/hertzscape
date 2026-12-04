@@ -31,6 +31,8 @@ interface Sidecar {
   fftshifted: boolean;
   band_edges_hz: number[] | null;
   overload: boolean;
+  peak_hz_f64: number[] | null;
+  ver_minor: number;
   stats_json: string | null;
 }
 
@@ -83,6 +85,8 @@ describe("P-05 golden frames", () => {
         "bands_db_edges.glf",
         "iq_points.glf",
         "peaks.glf",
+        "peaks_f64.glf",
+        "peaks_v1_0.glf",
         "power_db.glf",
         "time_samples.glf",
         "unknown_tlv.glf",
@@ -111,6 +115,8 @@ describe("P-05 golden frames", () => {
           side.band_edges_hz,
         );
         expect(frame.overload).toBe(side.overload);
+        expect(frame.peak_hz_f64 === null ? null : Array.from(frame.peak_hz_f64)).toEqual(side.peak_hz_f64);
+        expect(bytes[5]).toBe(side.ver_minor);
         expect(stats_json).toBe(side.stats_json);
       });
     }

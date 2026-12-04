@@ -3,19 +3,11 @@ use sa_core::{FrameKind, SpectrumFrame};
 use sa_proto::{decode, decode_ext, encode};
 
 fn f() -> SpectrumFrame {
-    SpectrumFrame {
-        seq: 9,
-        t_ns: 10,
-        stream_id: 1,
-        kind: FrameKind::BandsDb,
-        f_start_hz: 0.0,
-        f_step_hz: 0.0,
-        data: vec![-1.0, -2.0],
-        complex_source: false,
-        fftshifted: false,
-        band_edges_hz: Some(vec![10.0, 100.0, 1000.0]),
-        overload: false,
-    }
+    SpectrumFrame::new(FrameKind::BandsDb, vec![-1.0, -2.0])
+        .with_seq(9)
+        .with_t_ns(10)
+        .with_stream_id(1)
+        .with_band_edges(Some(vec![10.0, 100.0, 1000.0]))
 }
 
 fn push_tlv(b: &mut Vec<u8>, t: u16, body: &[u8]) {
@@ -49,10 +41,7 @@ fn p03_unknown_tlv_between_known_ones() {
 
 #[test]
 fn p03_tlv_flag_without_tlvs_ok() {
-    let frame = SpectrumFrame {
-        band_edges_hz: None,
-        ..f()
-    };
+    let frame = f().with_band_edges(None);
     let mut b = encode(&frame);
     b[7] |= 0b100;
     assert_eq!(decode(&b).unwrap(), frame);
@@ -60,10 +49,7 @@ fn p03_tlv_flag_without_tlvs_ok() {
 
 #[test]
 fn p03_unknown_flag_bits_ignored() {
-    let frame = SpectrumFrame {
-        band_edges_hz: None,
-        ..f()
-    };
+    let frame = f().with_band_edges(None);
     let mut b = encode(&frame);
     b[7] |= 0b1111_1000 & !0b100;
     b[10] = 7; // reserved

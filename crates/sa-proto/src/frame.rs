@@ -4,6 +4,9 @@
 //! - `1` band edges: `f64[len/8]`; `len` must be a multiple of 8.
 //! - `2` source stats: UTF-8 JSON text, `len <= 4096`.
 //! - `3` overload: exactly 1 byte; non-zero means overload.
+//! - `4` (v1.1) exact peak frequencies: `f64[len/8]`, Peaks frames only, one per `[hz, db]` data
+//!   pair in the same order (`len == 8 * (n / 2)`). The f32 `hz` values in `data` stay filled,
+//!   so a v1.0 decoder (which skips TLV 4) still gets usable, f32-rounded frequencies.
 //!
 //! A known TLV type appearing twice is `BadTlv`. Unknown types are skipped.
 //! Unknown flag bits, a non-zero `reserved` field and a higher `ver_minor` are ignored.
@@ -16,7 +19,8 @@ use sa_core::{FrameKind, SpectrumFrame};
 
 pub const MAGIC: [u8; 4] = *b"GLF1";
 pub const VER_MAJOR: u8 = 1;
-pub const VER_MINOR: u8 = 0;
+/// v1.1 added TLV 4 (exact f64 peak frequencies). Decoders accept any minor version.
+pub const VER_MINOR: u8 = 1;
 pub const HEADER_LEN: usize = 48;
 pub const FLAG_COMPLEX: u8 = 1 << 0;
 pub const FLAG_FFTSHIFTED: u8 = 1 << 1;
@@ -24,6 +28,7 @@ pub const FLAG_TLVS: u8 = 1 << 2;
 pub const TLV_BAND_EDGES: u16 = 1;
 pub const TLV_STATS: u16 = 2;
 pub const TLV_OVERLOAD: u16 = 3;
+pub const TLV_PEAK_HZ_F64: u16 = 4;
 pub const MAX_STATS_JSON: usize = 4096;
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
@@ -52,6 +57,10 @@ pub enum EncodeError {
     TooManyValues(usize),
     #[error("{0} band edges do not fit one TLV")]
     TooManyEdges(usize),
+    /// `peak_hz_f64` is set on a non-Peaks frame, its length is not `data.len() / 2`,
+    /// or it does not fit one TLV.
+    #[error("peak_hz_f64 has {got} entries; expected {expected} on a Peaks frame")]
+    BadPeakHz { got: usize, expected: usize },
     #[error("stats JSON is {0} bytes (max 4096)")]
     StatsTooLarge(usize),
     #[error("encoded frame is {0} bytes (max MAX_WS_MESSAGE)")]
@@ -93,13 +102,27 @@ pub fn encode_with_stats(
         Some(e) => 4 + e.len() * 8,
         None => 0,
     };
+    let peaks_len = match &f.peak_hz_f64 {
+        Some(p)
+            if f.kind != FrameKind::Peaks
+                || p.len() != n / 2
+                || p.len() * 8 > u16::MAX as usize =>
+        {
+            return Err(EncodeError::BadPeakHz {
+                got: p.len(),
+                expected: if f.kind == FrameKind::Peaks { n / 2 } else { 0 },
+            });
+        }
+        Some(p) => 4 + p.len() * 8,
+        None => 0,
+    };
     let stats_len = match stats_json {
         Some(s) if s.len() > MAX_STATS_JSON => return Err(EncodeError::StatsTooLarge(s.len())),
         Some(s) => 4 + s.len(),
         None => 0,
     };
     let overload_len = if f.overload { 5 } else { 0 };
-    let tlv_len = edges_len + stats_len + overload_len;
+    let tlv_len = edges_len + stats_len + overload_len + peaks_len;
     let total = HEADER_LEN + 4 * n + tlv_len;
     if total > MAX_WS_MESSAGE {
         return Err(EncodeError::MessageTooLarge(total));
@@ -142,6 +165,12 @@ pub fn encode_with_stats(
     if f.overload {
         put_tlv_header(&mut b, TLV_OVERLOAD, 1);
         b.push(1);
+    }
+    if let Some(p) = &f.peak_hz_f64 {
+        put_tlv_header(&mut b, TLV_PEAK_HZ_F64, p.len() * 8);
+        for v in p {
+            b.extend_from_slice(&v.to_le_bytes());
+        }
     }
     debug_assert_eq!(b.len(), total);
     Ok(b)
@@ -203,19 +232,13 @@ pub fn decode_ext(b: &[u8]) -> Result<Decoded, DecodeError> {
         data.push(f32::from_le_bytes([c[0], c[1], c[2], c[3]]));
     }
 
-    let mut frame = SpectrumFrame {
-        seq: u64_at(b, 12),
-        t_ns: u64_at(b, 20),
-        stream_id: u16_at(b, 8),
-        kind,
-        f_start_hz: f64::from_bits(u64_at(b, 28)),
-        f_step_hz: f64::from_bits(u64_at(b, 36)),
-        data,
-        complex_source: flags & FLAG_COMPLEX != 0,
-        fftshifted: flags & FLAG_FFTSHIFTED != 0,
-        band_edges_hz: None,
-        overload: false,
-    };
+    let mut frame = SpectrumFrame::new(kind, data)
+        .with_seq(u64_at(b, 12))
+        .with_t_ns(u64_at(b, 20))
+        .with_stream_id(u16_at(b, 8))
+        .with_freq(f64::from_bits(u64_at(b, 28)), f64::from_bits(u64_at(b, 36)))
+        .with_complex_source(flags & FLAG_COMPLEX != 0)
+        .with_fftshifted(flags & FLAG_FFTSHIFTED != 0);
     let mut stats_json = None;
     let mut seen_overload = false;
 
@@ -256,6 +279,20 @@ pub fn decode_ext(b: &[u8]) -> Result<Decoded, DecodeError> {
                 }
                 seen_overload = true;
                 frame.overload = body[0] != 0;
+            }
+            TLV_PEAK_HZ_F64 => {
+                // Strict like the other known TLVs: Peaks only, one f64 per data pair, once.
+                if kind != FrameKind::Peaks
+                    || len != 8 * (n as usize / 2)
+                    || frame.peak_hz_f64.is_some()
+                {
+                    return Err(DecodeError::BadTlv);
+                }
+                let mut hz = Vec::with_capacity(len / 8);
+                for c in body.chunks_exact(8) {
+                    hz.push(f64::from_le_bytes(c.try_into().expect("8 bytes")));
+                }
+                frame.peak_hz_f64 = Some(hz);
             }
             _ => {} // unknown: skip (forward compatible)
         }

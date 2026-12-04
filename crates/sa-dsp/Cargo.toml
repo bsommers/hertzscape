@@ -10,6 +10,8 @@ num-complex.workspace = true
 rustfft.workspace = true
 
 [dev-dependencies]
+# PR-01 checks the exact peak frequency after a GLF1 round trip (TLV 4).
+sa-proto.workspace = true
 proptest.workspace = true
 criterion.workspace = true
 

@@ -1,7 +1,7 @@
 // GridlineStore: per-stream state fed by decoded GLF1 frames (from the WASM analyzer or the server).
 // Plain TypeScript, no React: views read it every animation frame; the React UI polls `version`.
 
-import type { SpectrumFrame } from "../proto/decode";
+import { peakHz, type SpectrumFrame } from "../proto/decode";
 import { HistoryRing, MAX_HISTORY_ROWS } from "./ring";
 import { applyColumnMap, buildColumnMap, type AxisSpec, type ColumnMap } from "./resample";
 
@@ -169,7 +169,8 @@ export class StreamState {
       }
       case "peaks": {
         const out: Peak[] = [];
-        for (let i = 0; i + 1 < f.data.length; i += 2) out.push({ hz: f.data[i]!, db: f.data[i + 1]! });
+        // peakHz prefers the exact f64 TLV 4 (wire v1.1) over the f32 copy in `data`.
+        for (let i = 0; i + 1 < f.data.length; i += 2) out.push({ hz: peakHz(f, i / 2)!, db: f.data[i + 1]! });
         this.peaks = out;
         break;
       }

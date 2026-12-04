@@ -142,8 +142,21 @@ export interface SeekMsg {
   t_s: number;
 }
 
+export type RecordAction = "start" | "stop";
+/** `cf32` = interleaved LE f32 I/Q; `wav` = 32-bit float WAV. */
+export type RecordFormat = "cf32" | "wav";
+/** Start/stop recording the raw input of the source behind `stream_id` (server `--record-dir`). Answered by `recording`. */
+export interface RecordMsg {
+  op: "record";
+  stream_id: number;
+  action: RecordAction;
+  format?: RecordFormat | null;
+  max_s?: number | null;
+}
+
 export type ClientMsg =
   | HelloMsg
+  | RecordMsg
   | ListSourcesMsg
   | OpenMsg
   | ConfigureMsg
@@ -172,6 +185,23 @@ export interface StatusMsg {
   message?: string | null;
   stats?: AnalyzerStats | null;
 }
+export interface RecordingInfo {
+  stream_ids: number[];
+  active: boolean;
+  /** File name inside the server's record directory (never a path). */
+  file: string;
+  format: RecordFormat;
+  samples: number;
+  seconds: number;
+  bytes: number;
+  max_s: number;
+  message?: string | null;
+}
+/** Reply to `record`; also broadcast when a recording stops on its own. */
+export interface RecordingMsg {
+  op: "recording";
+  recording: RecordingInfo;
+}
 export interface ErrorMsg {
   op: "error";
   /** Stable snake_case identifier, e.g. `bad_request`, `unauthorized`, `limit`. */
@@ -179,9 +209,9 @@ export interface ErrorMsg {
   message: string;
 }
 
-export type ServerMsg = HelloOkMsg | SourcesMsg | OpenedMsg | StatusMsg | ErrorMsg;
+export type ServerMsg = HelloOkMsg | SourcesMsg | OpenedMsg | StatusMsg | RecordingMsg | ErrorMsg;
 
-const SERVER_OPS: ReadonlySet<string> = new Set(["hello_ok", "sources", "opened", "status", "error"]);
+const SERVER_OPS: ReadonlySet<string> = new Set(["hello_ok", "sources", "opened", "status", "recording", "error"]);
 
 /** Max accepted control message size (sa_core::limits::MAX_WS_MESSAGE). */
 export const MAX_CONTROL_TEXT = 1 << 20;

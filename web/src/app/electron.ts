@@ -4,6 +4,8 @@ export interface HertzscapeBridge {
   getConnection(): Promise<{ wsUrl: string; token: string | null }>;
   openFile(): Promise<{ path: string; name: string; streamIds: number[] } | null>;
   saveSnapshot(pngBytes: Uint8Array): Promise<unknown> | void;
+  /** Save a `.glfs` recording through a native Save dialog; resolves to the path (null = cancelled). Newer shells only. */
+  saveRecording?(glfsBytes: Uint8Array): Promise<string | null>;
   onMenu(cb: (action: string) => void): (() => void) | void;
 }
 
@@ -27,6 +29,8 @@ export function menuToKey(action: string): string | null {
       return "x";
     case "pause":
       return " ";
+    case "record":
+      return "r";
     default:
       return null;
   }

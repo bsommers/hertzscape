@@ -24,6 +24,7 @@ export function buildMenu(h: MenuHandlers): Menu {
         { label: "Open Server URL…", click: () => h.send("open-server-url") },
         { type: "separator" },
         { label: "Save Snapshot", accelerator: "CmdOrCtrl+S", click: () => h.saveSnapshot() },
+        { label: "Start/Stop Recording", accelerator: "R", registerAccelerator: false, click: () => h.send("record") },
         { type: "separator" },
         { label: "Quit", accelerator: "CmdOrCtrl+Q", role: "quit" },
       ],

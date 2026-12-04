@@ -3,7 +3,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, type IpcMainInvokeEvent } from "electron";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CH, MAX_SNAPSHOT_BYTES, OPEN_EXTENSIONS, PNG_SIGNATURE, type MenuAction } from "./channels";
+import { CH, GLF1_HEADER_LEN, GLF1_MAGIC, MAX_GLF1_FRAME, MAX_RECORDING_BYTES, MAX_SNAPSHOT_BYTES, OPEN_EXTENSIONS, PNG_SIGNATURE, type MenuAction } from "./channels";
 import { buildMenu } from "./menu";
 import { buildCsp, installCsp, installNavigationGuards, installPermissionPolicy, secureWebPreferences } from "./security";
 import { findBinary, findWebDir, newToken, pickFreePort, Sidecar, SidecarError } from "./sidecar";
@@ -134,6 +134,35 @@ function isPng(b: Uint8Array): boolean {
   return b.byteLength > PNG_SIGNATURE.length && PNG_SIGNATURE.every((v, i) => b[i] === v);
 }
 
+/** A `.glfs` recording: one or more `u32 LE length + GLF1 frame` records filling the buffer exactly. */
+export function isGlfs(b: Uint8Array): boolean {
+  if (b.byteLength === 0 || b.byteLength > MAX_RECORDING_BYTES) return false;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let o = 0;
+  while (o < b.byteLength) {
+    if (b.byteLength - o < 4) return false;
+    const n = dv.getUint32(o, true);
+    o += 4;
+    if (n < GLF1_HEADER_LEN || n > MAX_GLF1_FRAME || b.byteLength - o < n) return false;
+    if (!GLF1_MAGIC.every((v, i) => b[o + i] === v)) return false;
+    o += n;
+  }
+  return true;
+}
+
+async function saveGlfs(bytes: Uint8Array): Promise<string | null> {
+  if (!mainWindow) return null;
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const r = await dialog.showSaveDialog(mainWindow, {
+    title: "Save recording",
+    defaultPath: `hertzscape-${stamp}.glfs`,
+    filters: [{ name: "Hertzscape recording (GLF1 frames)", extensions: ["glfs"] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  await writeFile(r.filePath, bytes);
+  return r.filePath;
+}
+
 async function savePng(bytes: Uint8Array): Promise<string | null> {
   if (!mainWindow) return null;
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -170,6 +199,16 @@ function registerIpc(): void {
         throw new TypeError("saveSnapshot expects PNG bytes (<= 64 MiB)");
       }
       return savePng(png);
+    }),
+  );
+  ipcMain.handle(
+    CH.saveRecording,
+    guard((glfs: unknown, ...rest: unknown[]) => {
+      if (rest.length !== 0) throw new TypeError("saveRecording takes one argument");
+      if (!(glfs instanceof Uint8Array) || !isGlfs(glfs)) {
+        throw new TypeError("saveRecording expects .glfs bytes (length-prefixed GLF1 frames, <= 256 MiB)");
+      }
+      return saveGlfs(glfs);
     }),
   );
 }

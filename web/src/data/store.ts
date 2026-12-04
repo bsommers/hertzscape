@@ -279,9 +279,13 @@ export class GridlineStore {
     return this.primary();
   }
 
-  /** Ingest a decoded frame. `idOffset` remaps stream ids of a local analyzer lane. */
-  ingest(frame: SpectrumFrame, idOffset = 0, now = this.now()): void {
+  /** Raw GLF1 bytes of every ingested frame go here while recording (cap:record). */
+  rawTap: ((bytes: Uint8Array, streamId: number) => void) | null = null;
+
+  /** Ingest a decoded frame. `idOffset` remaps stream ids of a local analyzer lane; `raw` is the frame's wire bytes. */
+  ingest(frame: SpectrumFrame, idOffset = 0, now = this.now(), raw?: Uint8Array): void {
     const id = frame.stream_id + idOffset;
+    if (raw && this.rawTap) this.rawTap(raw, id);
     let s = this.streams.get(id);
     if (!s) {
       s = this.registerStream({ id, label: `stream ${id}`, sampleRate: 0, centerHz: 0, complex: frame.complex_source });

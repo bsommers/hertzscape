@@ -117,7 +117,7 @@ test("e02_preload_exposes_only_allowlisted_bridge", async () => {
       electron: typeof (window as any).electron,
     };
   });
-  expect(surface.keys).toEqual(["getConnection", "onMenu", "openFile", "saveSnapshot"]);
+  expect(surface.keys).toEqual(["getConnection", "onMenu", "openFile", "saveRecording", "saveSnapshot"]);
   expect(surface.frozen).toBe(true);
   expect(Object.values(surface.types).every((t) => t === "function")).toBe(true);
   expect(surface.ipcRenderer).toBe("undefined");
@@ -155,13 +155,42 @@ test("e02_ipc_args_validated", async () => {
     return results;
   });
   expect(bad).toEqual(["rejected", "rejected", "rejected", "rejected", "rejected"]);
+  // saveRecording: the preload checks type/size, main checks the .glfs structure (length-prefixed GLF1 frames).
+  const badRec = await page.evaluate(async () => {
+    const hz = (window as any).hertzscape;
+    const glfsLike = (magic: number[], len = 48, extra = 0) => {
+      const b = new Uint8Array(4 + len + extra);
+      new DataView(b.buffer).setUint32(0, len, true);
+      b.set(magic, 4);
+      return b;
+    };
+    const results: string[] = [];
+    for (const arg of [
+      "not bytes",
+      new Uint8Array(0),
+      [0, 0, 0, 0],
+      new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), // not length-prefixed frames
+      glfsLike([0x89, 0x50, 0x4e, 0x47]), // wrong magic
+      glfsLike([0x47, 0x4c, 0x46, 0x31], 48, 3), // trailing garbage
+      glfsLike([0x47, 0x4c, 0x46, 0x31], 8), // frame shorter than a GLF1 header
+    ]) {
+      try {
+        await hz.saveRecording(arg);
+        results.push("accepted");
+      } catch {
+        results.push("rejected");
+      }
+    }
+    return results;
+  });
+  expect(badRec).toEqual(Array(7).fill("rejected"));
   // Only the allow-listed channels have handlers in main.
   const handlers = await app.evaluate(({ ipcMain }) => {
     const m = (ipcMain as any)._invokeHandlers as Map<string, unknown> | undefined;
     // Upper-case names are Electron's own internal channels.
     return m ? [...m.keys()].filter((k) => !/^[A-Z0-9_]+$/.test(k)).sort() : null;
   });
-  if (handlers) expect(handlers).toEqual(["hz:get-connection", "hz:open-file", "hz:save-snapshot"]);
+  if (handlers) expect(handlers).toEqual(["hz:get-connection", "hz:open-file", "hz:save-recording", "hz:save-snapshot"]);
 });
 
 test("e02_permissions_only_microphone_for_app_origin", async () => {

@@ -227,3 +227,13 @@ select option { background: #04101e; }
 .help dl div { display: grid; grid-template-columns: 70px 1fr; gap: 10px; }
 .help dt { color: var(--amber); }
 .help dd { margin: 0; }
+.sources { max-width: 560px; max-height: 80vh; }
+.sources ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+.sources li button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.sources .src-label { color: var(--cyan); }
+.pipeline { max-width: 92vw; max-height: 88vh; }
+.pipeline-svg { overflow: auto; max-height: 60vh; border: 1px solid var(--edge); }
+.pipeline pre { max-height: 30vh; overflow: auto; margin: 6px 0 0; padding: 8px; background: #02040a; border: 1px solid var(--edge); color: var(--muted); }
+.pipeline summary { cursor: pointer; color: var(--muted); }
+.err { color: var(--magenta); margin: 0; }
+button.rec[aria-pressed="true"] { color: var(--magenta); border-color: var(--magenta); box-shadow: 0 0 10px rgba(255, 47, 180, 0.5); }

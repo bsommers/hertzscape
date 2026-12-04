@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { AVERAGING, FFT_SIZES, PALETTES, WINDOWS, parseZoom, type AveragingName, type PaletteName, type WindowName } from "../data/config";
 import type { HertzscapeStream } from "../data/useHertzscapeStream";
+import type { RecordMode } from "./useRecording";
 import { paletteCss } from "../theme/palette";
 
 const WIN_LABEL: Record<string, string> = { hann: "Hann", hamming: "Hamming", blackman: "Blackman", blackman_harris: "Blackman-Harris", flat_top: "Flat-top", rect: "Rect" };
@@ -40,7 +41,7 @@ function ZoomInput(p: { value: string; onApply: (zoom: string) => void }) {
   );
 }
 
-export function TopBar(p: { hs: HertzscapeStream; onOpenFile: () => void; onAddMesh: () => void; meshCount: number; onSnapshot: () => void; onHelp: () => void; defaultServer: string }) {
+export function TopBar(p: { hs: HertzscapeStream; onOpenFile: () => void; onAddMesh: () => void; meshCount: number; onSnapshot: () => void; onHelp: () => void; defaultServer: string; onSources: () => void; onPipeline: () => void; onRecord: () => void; recording: RecordMode }) {
   const { hs } = p;
   const [server, setServer] = useState(p.defaultServer);
   const s = hs.settings;
@@ -126,6 +127,15 @@ export function TopBar(p: { hs: HertzscapeStream; onOpenFile: () => void; onAddM
         </button>
         <button onClick={p.onSnapshot} title="Snapshot PNG (s)">
           ⎙ PNG
+        </button>
+        <button className="rec" aria-pressed={p.recording !== "off"} onClick={p.onRecord} title={p.recording === "off" ? "Record frames to .glfs (r)" : `Stop recording (${p.recording}) (r)`}>
+          {p.recording === "off" ? "● Rec" : "■ Stop"}
+        </button>
+        <button onClick={p.onSources} title="List sources">
+          Sources
+        </button>
+        <button onClick={p.onPipeline} title="Processing pipeline diagram (d2)">
+          Pipeline
         </button>
         <button onClick={p.onHelp} title="Keyboard help (?)" aria-label="Keyboard help">
           ?

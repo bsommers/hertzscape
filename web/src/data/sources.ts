@@ -2,11 +2,12 @@
 // page; the attached source talks to `gridline serve` over the GLF1 WebSocket protocol.
 
 import init, { WasmAnalyzer } from "../wasm/pkg/sa_wasm.js";
-import { encodeClientMsg, parseServerMsg, type ClientMsg, type SourceInfo } from "../proto/control";
+import { encodeClientMsg, parseServerMsg, type ClientMsg, type RecordAction, type RecordingInfo, type SourceInfo } from "../proto/control";
 import { decode, splitLengthPrefixed, type FrameKindName } from "../proto/decode";
 import { analyzerConfig, type ViewerSettings } from "./config";
 import { DemoAudio, DemoIq } from "./demo";
 import { fileKind, MAX_FILE_BYTES, normalizePeak, parseCf32, parseCsv, parseCu8, wavSampleRate } from "./parse";
+import type { ServerConn } from "./serverApi";
 import type { GridlineStore } from "./store";
 import tapWorkletUrl from "./tap.worklet.js?url";
 
@@ -28,6 +29,26 @@ export interface SourceHandle {
   seek(dt: number): void;
   /** Attached mode: switch the subscription to streams the server just opened (Electron Open). */
   subscribeStreams?(ids: number[], label: string): void;
+  /** Attached mode: the server's sources (control op `list_sources`, cap:list-sources). */
+  listSources?(): Promise<SourceInfo[]>;
+  /** Attached mode: open a source URI on the server and follow its streams. */
+  openUri?(uri: string): void;
+  /** Attached mode: how to reach the server's REST API. */
+  readonly conn?: ServerConn;
+  /** Attached mode: control op `record` (raw input samples into the server's record dir), cap:record. */
+  record?(action: RecordAction, streamId: number): Promise<RecordingInfo>;
+  /** Attached mode: called for `recording` broadcasts (e.g. a recording that stopped on its own). */
+  onRecording?: ((r: RecordingInfo) => void) | null;
+}
+
+/** A control-channel `error` answering a request (code is the server's stable snake_case id). */
+export class ServerError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 export interface SourceOptions {
@@ -161,19 +182,26 @@ function pushLane(store: GridlineStore, lane: Lane, chunk: Float32Array, frames:
   const out = lane.complex ? lane.analyzer.push_iq(chunk, t0) : lane.analyzer.push_real(chunk, t0);
   for (const bytes of splitLengthPrefixed(out)) {
     const r = decode(bytes);
-    if (r.ok) store.ingest(r.frame, lane.idOffset);
+    if (r.ok) store.ingest(r.frame, lane.idOffset, undefined, bytes);
   }
 }
 
-export async function startDemo(opts: SourceOptions): Promise<SourceHandle> {
+/** Built-in generator sets: both lanes (default), or one of them alone. */
+export type DemoSet = "both" | "audio" | "iq";
+export const DEMO_LABELS: Record<DemoSet, string> = {
+  both: "Demo · chirp + multitone + 16-QAM",
+  audio: "Demo audio · chirp + multitone",
+  iq: "Demo IQ · 16-QAM @ 433.92 MHz",
+};
+
+export async function startDemo(opts: SourceOptions, set: DemoSet = "both"): Promise<SourceHandle> {
   await loadWasm();
   const audio = new DemoAudio(48_000, 1);
   const iq = new DemoIq(250_000, 433.92e6, 7);
-  const lanes = [
-    makeLane(opts, audio.fs, false, 0, 0, "demo audio · chirp + multitone", (o) => audio.fill(o)),
-    makeLane(opts, iq.fs, true, 1, iq.centerHz, "demo IQ · 16-QAM @ 433.92 MHz", (o) => iq.fill(o)),
-  ];
-  const p = new LocalPipeline("demo", "Demo · chirp + multitone + 16-QAM", lanes, opts);
+  const lanes: Lane[] = [];
+  if (set !== "iq") lanes.push(makeLane(opts, audio.fs, false, lanes.length, 0, "demo audio · chirp + multitone", (o) => audio.fill(o)));
+  if (set !== "audio") lanes.push(makeLane(opts, iq.fs, true, lanes.length, iq.centerHz, "demo IQ · 16-QAM @ 433.92 MHz", (o) => iq.fill(o)));
+  const p = new LocalPipeline("demo", DEMO_LABELS[set], lanes, opts);
   p.start();
   return p;
 }
@@ -306,7 +334,15 @@ export function startServer(opts: SourceOptions, url: string, token: string | nu
   ws.binaryType = "arraybuffer";
   let streamIds: number[] = [];
   let triedOpen = false;
+  let clearOnOpened = false;
   let settings = opts.settings;
+  let sourceWaiters: { ok: (items: SourceInfo[]) => void; fail: (e: Error) => void }[] = [];
+  let recordWaiters: { ok: (r: RecordingInfo) => void; fail: (e: Error) => void }[] = [];
+  const failRecord = (e: Error) => {
+    const w = recordWaiters;
+    recordWaiters = [];
+    for (const x of w) x.fail(e);
+  };
   const send = (m: ClientMsg) => {
     if (ws.readyState === WebSocket.OPEN) ws.send(encodeClientMsg(m));
   };
@@ -327,11 +363,17 @@ export function startServer(opts: SourceOptions, url: string, token: string | nu
   opts.onStatus({ state: "starting", message: `connecting ${url}` });
   ws.onopen = () => send({ op: "hello", client: "web", version: "1", token });
   ws.onerror = () => opts.onStatus({ state: "error", message: `cannot reach ${url}` });
-  ws.onclose = (ev) => opts.onStatus({ state: "error", message: `disconnected (${ev.code})` });
+  ws.onclose = (ev) => {
+    opts.onStatus({ state: "error", message: `disconnected (${ev.code})` });
+    for (const w of sourceWaiters) w.fail(new Error("disconnected"));
+    sourceWaiters = [];
+    failRecord(new Error("disconnected"));
+  };
   ws.onmessage = (ev: MessageEvent<ArrayBuffer | string>) => {
     if (typeof ev.data !== "string") {
       const r = decode(ev.data);
-      if (r.ok) opts.store.ingest(r.frame);
+      // Frames still in flight for streams we no longer follow (after a picker `open`) are dropped.
+      if (r.ok && streamIds.includes(r.frame.stream_id)) opts.store.ingest(r.frame, 0, undefined, new Uint8Array(ev.data));
       return;
     }
     const m = parseServerMsg(ev.data);
@@ -343,6 +385,10 @@ export function startServer(opts: SourceOptions, url: string, token: string | nu
         else subscribe([0]);
         break;
       case "opened":
+        if (clearOnOpened) {
+          clearOnOpened = false;
+          opts.store.clear();
+        }
         registerServerStreams(opts.store, m.source, m.stream_ids);
         subscribe(m.stream_ids);
         configureAll();
@@ -350,20 +396,83 @@ export function startServer(opts: SourceOptions, url: string, token: string | nu
       case "status":
         opts.onStatus({ state: m.state, message: m.message ?? m.state });
         break;
+      case "recording": {
+        const w = recordWaiters.shift();
+        if (w) w.ok(m.recording);
+        else handle.onRecording?.(m.recording);
+        break;
+      }
       case "error":
-        if (m.code === "unknown_stream" && !triedOpen) open(DEFAULT_SERVER_SOURCE);
+        // Errors answer requests in order; a pending `record` takes the next one.
+        if (recordWaiters.length > 0) recordWaiters.shift()!.fail(new ServerError(m.code, m.message));
+        else if (m.code === "unknown_stream" && !triedOpen) open(DEFAULT_SERVER_SOURCE);
         else opts.onStatus({ state: "error", message: `${m.code}: ${m.message}` });
         break;
-      case "sources":
+      case "sources": {
+        const waiters = sourceWaiters;
+        sourceWaiters = [];
+        for (const w of waiters) w.ok(Array.isArray(m.items) ? m.items : []);
         break;
+      }
     }
   };
-  return {
+  const handle: SourceHandle = {
     kind: "server",
     label: `Server ${url}`,
+    conn: { wsUrl: url, token },
+    onRecording: null,
+    record(action, streamId) {
+      if (ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error("not connected"));
+      return new Promise<RecordingInfo>((ok, fail) => {
+        const w = {
+          ok: (r: RecordingInfo) => {
+            clearTimeout(timer);
+            ok(r);
+          },
+          fail: (e: Error) => {
+            clearTimeout(timer);
+            fail(e);
+          },
+        };
+        const timer = setTimeout(() => {
+          recordWaiters = recordWaiters.filter((x) => x !== w);
+          fail(new Error("record: no answer"));
+        }, 10_000);
+        recordWaiters.push(w);
+        send({ op: "record", stream_id: streamId, action });
+      });
+    },
     stop() {
       ws.onclose = null;
       ws.close();
+      for (const w of sourceWaiters) w.fail(new Error("closed"));
+      sourceWaiters = [];
+      failRecord(new Error("closed"));
+    },
+    listSources() {
+      if (ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error("not connected"));
+      return new Promise<SourceInfo[]>((ok, fail) => {
+        const w = {
+          ok: (items: SourceInfo[]) => {
+            clearTimeout(timer);
+            ok(items);
+          },
+          fail: (e: Error) => {
+            clearTimeout(timer);
+            fail(e);
+          },
+        };
+        const timer = setTimeout(() => {
+          sourceWaiters = sourceWaiters.filter((x) => x !== w);
+          fail(new Error("list_sources: no answer"));
+        }, 5000);
+        sourceWaiters.push(w);
+        if (sourceWaiters.length === 1) send({ op: "list_sources" });
+      });
+    },
+    openUri(uri) {
+      clearOnOpened = true;
+      open(uri);
     },
     setPaused(p) {
       send(p ? { op: "pause" } : { op: "resume" });
@@ -384,6 +493,7 @@ export function startServer(opts: SourceOptions, url: string, token: string | nu
       send({ op: "seek", t_s: Math.max(0, now + dt) });
     },
   };
+  return handle;
 }
 
 function registerServerStreams(store: GridlineStore, src: SourceInfo, ids: number[]): void {

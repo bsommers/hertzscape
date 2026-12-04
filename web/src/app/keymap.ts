@@ -10,6 +10,7 @@ export type Action =
   | { type: "open" }
   | { type: "seek"; dt: number }
   | { type: "zoom"; factor: number }
+  | { type: "record" }
   | { type: "help" };
 
 export interface KeyLike {
@@ -31,6 +32,7 @@ export const KEY_HELP: [string, string][] = [
   ["+ −", "zoom the 3D camera"],
   ["s", "snapshot PNG"],
   ["o", "open file"],
+  ["r", "start / stop recording (.glfs)"],
   ["?", "keyboard help"],
 ];
 
@@ -63,6 +65,9 @@ export function keyToAction(e: KeyLike): Action | null {
     case "o":
     case "O":
       return { type: "open" };
+    case "r":
+    case "R":
+      return { type: "record" };
     case "ArrowLeft":
       return { type: "seek", dt: -5 };
     case "ArrowRight":

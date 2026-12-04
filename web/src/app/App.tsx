@@ -15,10 +15,13 @@ import { bindingsFor, nextSlot, slotsFromStore, type MeshSlot } from "./meshes";
 import { readParams } from "./params";
 import { downloadSnapshot, snapshotCanvas } from "./snapshot";
 import { TopBar } from "./TopBar";
+import { PipelineDialog, SourcesDialog } from "./Dialogs";
+import { useRecording, type RecordingInfo, type RecordMode } from "./useRecording";
+import type { SourceEntry } from "../data/catalog";
 
 declare global {
   interface Window {
-    __hertzscape?: { frames: () => number; streams: () => number; lastSnapshot: string | null; heroView: () => string; zoom: () => number; paused: () => boolean; bins: () => number; sourceKind: () => string; sourceState: () => string };
+    __hertzscape?: { frames: () => number; streams: () => number; lastSnapshot: string | null; heroView: () => string; zoom: () => number; paused: () => boolean; bins: () => number; sourceKind: () => string; sourceState: () => string; recording: () => RecordMode; recordFrames: () => number; lastRecording: () => RecordingInfo | null };
   }
 }
 
@@ -98,6 +101,10 @@ export function App() {
   const [hero, setHero] = useState<string>(params.view && VIEW_ORDER.includes(params.view as never) ? params.view : "neonMesh3d");
   const [slots, setSlots] = useState<MeshSlot[]>([{ streamId: 0 }]);
   const [help, setHelp] = useState(false);
+  const [dialog, setDialog] = useState<"sources" | "pipeline" | null>(null);
+  const recording = useRecording(hs);
+  const recRef = useRef(recording);
+  recRef.current = recording;
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -149,6 +156,9 @@ export function App() {
       bins: () => store.primary()?.bins ?? 0,
       sourceKind: () => kindRef.current,
       sourceState: () => stateRef.current,
+      recording: () => recRef.current.mode,
+      recordFrames: () => recRef.current.frames(),
+      lastRecording: () => recRef.current.last(),
     };
   }, [store]);
   const kindRef = useRef(hs.kind);
@@ -200,12 +210,15 @@ export function App() {
         case "zoom":
           store.zoom = Math.min(Math.max(store.zoom * a.factor, 0.4), 2.5);
           break;
+        case "record":
+          recording.toggle();
+          break;
         case "help":
           setHelp((h) => !h);
           break;
       }
     },
-    [hs, store, addMesh, removeMesh, snapshot, openAction],
+    [hs, store, addMesh, removeMesh, snapshot, openAction, recording],
   );
 
   useEffect(() => {
@@ -267,12 +280,31 @@ export function App() {
     };
   }, [hs]);
 
+  const pickSource = useCallback(
+    (e: SourceEntry) => {
+      setDialog(null);
+      const a = e.action;
+      if (a.type === "demo") hs.openDemoSet(a.set);
+      else if (a.type === "mic") hs.openMic();
+      else if (a.type === "file") openAction();
+      else hs.openUri(a.uri);
+    },
+    [hs, openAction],
+  );
+
   const views = VIEW_ORDER.map((id) => ({ id, config: id === "neonMesh3d" ? heroConfig : viewConfig }));
 
   return (
     <ThemeProvider theme={tronTheme}>
       <div className={`app${params.deterministic ? " deterministic" : ""}`} ref={root}>
-        <TopBar hs={hs} onOpenFile={openAction} onAddMesh={addMesh} meshCount={slots.length} onSnapshot={snapshot} onHelp={() => setHelp((h) => !h)} defaultServer={params.server ?? ""} />
+        <TopBar hs={hs} onOpenFile={openAction} onAddMesh={addMesh} meshCount={slots.length} onSnapshot={snapshot} onHelp={() => setHelp((h) => !h)} defaultServer={params.server ?? ""}
+          onSources={() => setDialog("sources")}
+          onPipeline={() => setDialog("pipeline")}
+          onRecord={recording.toggle}
+          recording={recording.mode}
+        />
+        {dialog === "sources" && <SourcesDialog load={hs.listSources} attached={hs.kind === "server"} onPick={pickSource} onClose={() => setDialog(null)} />}
+        {dialog === "pipeline" && <PipelineDialog load={hs.pipelineText} attached={hs.kind === "server"} onClose={() => setDialog(null)} />}
         <input
           ref={fileInput}
           type="file"

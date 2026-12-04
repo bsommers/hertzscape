@@ -3,7 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getBridge } from "../app/electron";
 import type { UrlParams } from "../app/params";
 import { DEFAULT_SETTINGS, type ViewerSettings } from "./config";
-import { resolveServerUrl, startDemo, startFile, startMic, startServer, type AskParams, type SourceHandle, type SourceKind, type SourceStatus } from "./sources";
+import { localPipelineDesc } from "../pipeline/local";
+import { pipelineD2 } from "../pipeline/d2";
+import { localSourceEntries, serverSourceEntries, type SourceEntry } from "./catalog";
+import { fetchPipelineD2, type ServerConn } from "./serverApi";
+import { resolveServerUrl, startDemo, startFile, startMic, startServer, type AskParams, type DemoSet, type SourceHandle, type SourceKind, type SourceStatus } from "./sources";
 import { GridlineStore } from "./store";
 
 export interface HertzscapeStream {
@@ -21,6 +25,18 @@ export interface HertzscapeStream {
   seek: (dt: number) => void;
   /** Attached mode: follow streams the server opened (Electron native Open). */
   subscribeStreams: (ids: number[], label: string) => void;
+  openDemoSet: (set: DemoSet) => void;
+  /** Picker entries: server `list_sources` when attached, built-in sources otherwise (cap:list-sources). */
+  listSources: () => Promise<SourceEntry[]>;
+  /** Attached mode: open a server source URI. */
+  openUri: (uri: string) => void;
+  /** D2 text of the processing pipeline: `GET /api/pipeline.d2` when attached, generated locally otherwise. */
+  pipelineText: () => Promise<string>;
+  /** REST endpoint of the attached server, if any. */
+  server: () => ServerConn | null;
+  /** The active source handle when attached (control-channel `record`, `recording` broadcasts). */
+  serverHandle: () => SourceHandle | null;
+  setStatus: (s: SourceStatus) => void;
 }
 
 export function useHertzscapeStream(params: UrlParams, ask: AskParams): HertzscapeStream {
@@ -67,6 +83,7 @@ export function useHertzscapeStream(params: UrlParams, ask: AskParams): Hertzsca
   );
 
   const openDemo = useCallback(() => launch("demo", () => startDemo(opts())), [launch, opts]);
+  const openDemoSet = useCallback((set: DemoSet) => launch("demo", () => startDemo(opts(), set)), [launch, opts]);
   const openMic = useCallback(() => launch("mic", () => startMic(opts())), [launch, opts]);
   const openFile = useCallback((f: File) => launch("file", () => startFile(opts(), f, ask)), [launch, opts, ask]);
   const openServer = useCallback(
@@ -147,5 +164,31 @@ export function useHertzscapeStream(params: UrlParams, ask: AskParams): Hertzsca
   const seek = useCallback((dt: number) => handle.current?.seek(dt), []);
   const subscribeStreams = useCallback((ids: number[], label: string) => handle.current?.subscribeStreams?.(ids, label), []);
 
-  return { store, kind, status, settings, setSettings, paused, setPaused, openDemo, openMic, openFile, openServer, seek, subscribeStreams };
+  const server = useCallback(() => handle.current?.conn ?? null, []);
+  const serverHandle = useCallback(() => (handle.current?.kind === "server" ? handle.current : null), []);
+  const listSources = useCallback(async (): Promise<SourceEntry[]> => {
+    const h = handle.current;
+    if (h?.listSources) return serverSourceEntries(await h.listSources());
+    return localSourceEntries();
+  }, []);
+  const openUri = useCallback((uri: string) => handle.current?.openUri?.(uri), []);
+  const kindRef = useRef(kind);
+  kindRef.current = kind;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const pipelineText = useCallback(async (): Promise<string> => {
+    const conn = handle.current?.conn;
+    if (conn) return fetchPipelineD2(conn);
+    return pipelineD2(
+      localPipelineDesc({
+        kind: kindRef.current,
+        streams: [...store.streams.values()].map((s) => s.info),
+        settings: settingsRef.current,
+        paused: pausedRef.current,
+        client: getBridge() ? "electron" : "web",
+      }),
+    );
+  }, [store]);
+
+  return { store, kind, status, settings, setSettings, paused, setPaused, openDemo, openMic, openFile, openServer, seek, subscribeStreams, openDemoSet, listSources, openUri, pipelineText, server, serverHandle, setStatus };
 }

@@ -10,7 +10,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/tsconfig.json --noEmit",
-    "start": "npm run build && electron .",
+    "start": "npm run build && node scripts/launch.mjs",
+    "setup-sandbox": "bash scripts/setup-sandbox.sh",
+    "test:launch": "node --test scripts/launch.test.mjs",
     "dev": "npm run build && node scripts/dev.mjs",
     "test": "npm run build && playwright test",
     "test:fake": "npm run build && HERTZSCAPE_TEST_SIDECAR=fake playwright test",

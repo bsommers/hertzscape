@@ -2157,10 +2157,12 @@ version = "0.1.0"
 dependencies = [
  "assert_cmd",
  "clap",
+ "pollster",
  "sa-core",
  "sa-dsp",
  "sa-ingest",
  "sa-proto",
+ "sa-render",
  "sa-server",
  "serde",
  "serde_json",

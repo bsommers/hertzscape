@@ -64,6 +64,7 @@ fn i12_analyze_stdin_pipe_peak_at_1khz() {
     assert_eq!(csv.lines().count(), 1 + 2049);
 }
 
+#[cfg(not(feature = "render"))]
 #[test]
 fn analyze_png_reports_missing_renderer() {
     let out = bin()
@@ -210,4 +211,57 @@ fn record_wav_and_cf32() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
+}
+
+/// `analyze --png` renders through sa-render (software adapter for stability). Skips when the
+/// machine has no Vulkan/GL adapter at all (e.g. a headless build host): the CLI says so explicitly.
+#[test]
+fn analyze_png_renders_each_view() {
+    let dir = std::env::temp_dir().join(format!("hz-png-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for view in ["mesh3d", "waterfall", "spectrum", "strip"] {
+        let out = dir.join(format!("{view}.png"));
+        let o = assert_cmd::Command::cargo_bin("hertzscape")
+            .unwrap()
+            .args([
+                "analyze",
+                "gen:chirp?fs=48000",
+                "--seconds",
+                "2",
+                "--software",
+            ])
+            .args([
+                "--png",
+                out.to_str().unwrap(),
+                "--view",
+                view,
+                "--png-size",
+                "320x180",
+            ])
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        if !o.status.success() && err.contains("no GPU adapter") {
+            eprintln!("skipping: {err}");
+            return;
+        }
+        assert!(o.status.success(), "{view}: {err}");
+        let png = std::fs::read(&out).unwrap();
+        assert_eq!(&png[1..4], b"PNG", "{view}: not a PNG");
+        let (w, h) = (
+            u32::from_be_bytes(png[16..20].try_into().unwrap()),
+            u32::from_be_bytes(png[20..24].try_into().unwrap()),
+        );
+        assert_eq!((w, h), (320, 180), "{view}: size");
+    }
+    let bad = assert_cmd::Command::cargo_bin("hertzscape")
+        .unwrap()
+        .args(["analyze", "gen:sine", "--png", "x.png", "--png-size", "9x9"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        bad.status.code(),
+        Some(2),
+        "bad --png-size is a usage error"
+    );
 }

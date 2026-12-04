@@ -33,9 +33,15 @@ pub struct AnalyzeArgs {
     /// Write per-bin spectra as CSV.
     #[arg(long)]
     pub csv: Option<PathBuf>,
-    /// Render a PNG of --view (needs a build with the renderer).
+    /// Render a PNG of --view (needs a build with the `render` feature, on by default).
     #[arg(long)]
     pub png: Option<PathBuf>,
+    /// PNG size as WxH.
+    #[arg(long, default_value = "1600x900", value_parser = parse_size)]
+    pub png_size: (u32, u32),
+    /// Use the software (CPU) GPU adapter for --png (stable, slower).
+    #[arg(long)]
+    pub software: bool,
     #[arg(long, value_enum, default_value = "spectrum")]
     pub view: View,
 }
@@ -82,11 +88,26 @@ fn peak_of(db: &[f32], f0: f64, step: f64) -> (f64, f32) {
     (f0 + (k as f64 + off) * step, v)
 }
 
+fn parse_size(s: &str) -> Result<(u32, u32), String> {
+    let (w, h) = s.split_once('x').ok_or("expected WxH, e.g. 1600x900")?;
+    let (w, h): (u32, u32) = (
+        w.parse().map_err(|_| "bad width")?,
+        h.parse().map_err(|_| "bad height")?,
+    );
+    if !(16..=8192).contains(&w) || !(16..=8192).contains(&h) {
+        return Err("size must be 16..=8192 on each side".into());
+    }
+    Ok((w, h))
+}
+
+/// Frames kept for --png (the renderer's history ring is at most 4096 rows; 512 is plenty for a still).
+const PNG_KEEP: usize = 2048;
+
 pub fn run(a: AnalyzeArgs) -> Result<(), CliError> {
+    #[cfg(not(feature = "render"))]
     if a.png.is_some() {
-        // sa-render has no public headless API yet (task T5); refuse before doing any work.
         return Err(CliError::Usage(format!(
-            "--png (view {:?}): this build has no renderer (sa-render's headless PNG API is not available yet); use --json/--csv",
+            "--png (view {:?}): this build has no renderer (built without the `render` feature); use --json/--csv",
             a.view
         )));
     }
@@ -95,7 +116,11 @@ pub fn run(a: AnalyzeArgs) -> Result<(), CliError> {
     {
         return Err(CliError::Usage(format!("--seconds {s} must be > 0")));
     }
-    let cfg = a.dsp.config()?;
+    let mut cfg = a.dsp.config()?;
+    if a.png.is_some() && matches!(a.view, View::Strip) && cfg.bands.is_none() {
+        cfg.bands = Some(sa_core::BandSpec::ThirdOctave); // strip plots draw band slices
+    }
+    let mut keep: std::collections::VecDeque<sa_core::SpectrumFrame> = Default::default();
     let mut src =
         sa_ingest::open_source(&a.uri).map_err(|e| CliError::rt(format!("{}: {e}", a.uri)))?;
     let info = src.info().clone();
@@ -129,6 +154,12 @@ pub fn run(a: AnalyzeArgs) -> Result<(), CliError> {
         }
         samples += block.samples.frames() as u64;
         for f in an.push(&block) {
+            if a.png.is_some() && matches!(f.kind, FrameKind::PowerDb | FrameKind::BandsDb) {
+                if keep.len() == PNG_KEEP {
+                    keep.pop_front();
+                }
+                keep.push_back(f.clone());
+            }
             let i = match streams.iter().position(|s| s.stream_id == f.stream_id) {
                 Some(i) => i,
                 None => {
@@ -215,6 +246,10 @@ pub fn run(a: AnalyzeArgs) -> Result<(), CliError> {
         }
         std::fs::write(p, out).map_err(|e| CliError::rt(format!("{}: {e}", p.display())))?;
     }
+    #[cfg(feature = "render")]
+    if let Some(p) = &a.png {
+        render_png(p, a.view, a.png_size, a.software, keep.make_contiguous())?;
+    }
     if a.json.as_deref().is_none_or(|p| p.as_os_str() != "-") {
         let mut o = std::io::stdout().lock();
         for s in &report.streams {
@@ -235,4 +270,73 @@ fn truncate(s: &mut sa_core::Samples, frames: usize) {
         }
         sa_core::Samples::Complex(v) => v.truncate(frames),
     }
+}
+
+#[cfg(feature = "render")]
+fn render_png(
+    path: &std::path::Path,
+    view: View,
+    (w, h): (u32, u32),
+    software: bool,
+    frames: &[sa_core::SpectrumFrame],
+) -> Result<(), CliError> {
+    use sa_core::ViewSpec;
+    use sa_render::{HeadlessOptions, Rect, Renderer, Scene};
+    let history = 256u16;
+    let spec = match view {
+        View::Mesh3d => ViewSpec::Mesh3d {
+            stream_id: 0,
+            history,
+            height_scale: 4.5,
+            palette: "tron-ice".into(),
+            wire_density: 1.0,
+        },
+        View::Waterfall => ViewSpec::Waterfall {
+            stream_id: 0,
+            history: 512,
+            palette: "tron-ice".into(),
+        },
+        View::Spectrum => ViewSpec::Spectrum2d {
+            stream_id: 0,
+            peak_hold: true,
+        },
+        View::Strip => ViewSpec::Strip {
+            stream_id: 0,
+            seconds: 10.0,
+        },
+    };
+    let mut r = pollster::block_on(Renderer::new_headless_with(
+        w,
+        h,
+        HeadlessOptions {
+            software,
+            gpu_timing: false,
+        },
+    ))
+    .map_err(|e| CliError::rt(format!("--png: no GPU adapter ({e}); try --software")))?;
+    let scene = Scene {
+        views: vec![(spec, Rect::FULL.inset(0.01, 0.015))],
+        deterministic: true,
+        ..Scene::default()
+    };
+    r.set_scene(scene);
+    // Feed frames in display-rate ticks so the history ring and peak-hold build up as they would live.
+    for chunk in frames.chunks(4) {
+        for f in chunk {
+            r.push(f);
+        }
+        r.render(1.0 / 60.0)
+            .map_err(|e| CliError::rt(format!("--png render: {e}")))?;
+    }
+    r.render(1.0 / 60.0)
+        .map_err(|e| CliError::rt(format!("--png render: {e}")))?;
+    let errs = r.take_errors();
+    if !errs.is_empty() {
+        return Err(CliError::rt(format!(
+            "--png: GPU validation errors: {}",
+            errs.join("; ")
+        )));
+    }
+    r.save_png(path)
+        .map_err(|e| CliError::rt(format!("{}: {e}", path.display())))
 }

@@ -1,0 +1,49 @@
+# Packaging config only (no signing/notarization). `npm run dist` builds for the host platform.
+appId: dev.hertzscape.desktop
+productName: Hertzscape
+copyright: Hertzscape contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - stub/**/*
+  - package.json
+asar: true
+# The stub page is served by the sidecar (a separate process), so it cannot live inside the asar.
+asarUnpack:
+  - stub/**/*
+# Bundled sidecar + web viewer. Build them first:
+#   cargo build --release -p hertzscape   (binary in $CARGO_TARGET_DIR/release)
+#   (cd ../web && npm run build)
+extraResources:
+  - from: ${env.CARGO_TARGET_DIR}/release/
+    to: bin/
+    filter:
+      - hertzscape
+      - hertzscape.exe
+  - from: ../web/dist/
+    to: web/
+linux:
+  target: [AppImage, deb]
+  category: Science
+  executableName: hertzscape-desktop
+  synopsis: Neon spectrum analyzer
+deb:
+  depends: [libnss3, libgtk-3-0, libxss1, libasound2]
+mac:
+  target: [dmg]
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  identity: null
+  extendInfo:
+    NSMicrophoneUsageDescription: Hertzscape analyzes microphone audio when you pick an audio input source.
+dmg:
+  title: Hertzscape
+win:
+  target: [nsis]
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

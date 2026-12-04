@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-04 (before /compact)
+# Checkpoint: 2026-12-04 (all planned work done; verify.sh default PASS)
 
 ## Project
 **Hertzscape**, a neon Tron-style spectrum analyzer: a Rust DSP core with server and CLI, plus four front-ends (web, Iced, Electron, GPUI).
@@ -20,7 +20,7 @@
 | T14 zoom FFT | done, merged | 11897f7: Z-01..Z-04 pass; zoom on CLI/configure/web/Iced/GPUI; 281 Rust + 125 web + 13 e2e + 21 Electron after merge |
 | TR1 gantt-swarm-tracker port | done | PR bsommers/gantt-swarm-tracker#1 merged 0b483c3; :4797 now served from the worktree; song in out/songs |
 | X01 surface coverage tags | done, committed | 7526aec: 47/58 pairs covered. Electron viewer auth bug + menu labels fixed 4e195a6 |
-| G1 (Rust gaps) + G2 (web/Electron gaps) | **running** (main tree, disjoint dirs) | 11 surfaces.md pairs: record route, CLI multi-mesh/transport, list-sources, pipeline-d2, record UI. After both: make smoke-surfaces strict |
+| G1 (Rust gaps) / G2 (web+Electron gaps) | done, committed | dd430dc / c64ff0d: record route (confined, capped), CLI multi-mesh + --start/--end, source pickers, pipeline SVG, recording. X-01 64/64, strict in verify.sh |
 | TR2 build/swarm/meta-dev tracker ports | done | build-tracker pushed to main fcd671f; swarm-tracker PR #1 merged 55da81a; meta-dev-trackers PR #1 merged 2ba823c |
 
 The orchestrator verifies each agent's report itself (tests on the build host, or locally for GPU/browser), then commits. Agents never commit.
@@ -58,5 +58,13 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Tunnel view renders as a Mesh3d, because mesh_surface.wgsl has no cylindrical mapping.
 - meta-dev-trackers: `tests/fixtures/existing-tracker` was never committed (2 gate stages fail on origin/main). The studio could get token-rate melody (about half a day).
 - Workspace warning: unused `rust-version` in `[workspace.package]` (harmless).
-- sa-render GPU tests can crash locally when run in parallel; pass with --test-threads=1 (investigate).
+- FIXED 97c3c2f: sa-render tests serialize GPU use (edge binary segfaulted ~1/3 runs in parallel).
 - Web has no zoom key (Zoom input only; +/- are camera zoom); Iced has no --zoom flag (z/Z keys only).
+
+## Status 2026-12-04
+- All tasks T0-T14, X01, G1, G2 committed. `scripts/verify.sh` (default tier) PASS locally.
+- Local GPUI link needs `libxkbcommon-x11.so` (package libxkbcommon-x11-dev). Workaround without sudo:
+  `LIBRARY_PATH=/datanapps/claude-tmp/libshim` (symlink to the .so.0). User may install the package.
+- Not yet run: `verify.sh --full` (bench, 10-min SDR soak, fuzz). Nothing pushed: the repo has no remote yet.
+- Possible next work (none started): GitHub repo + README/showcase, release binaries, web zoom key, Iced --zoom flag,
+  Tunnel cylindrical shader, Electron remote-server CSP, compile-check the sa-ingest `sdr` feature.

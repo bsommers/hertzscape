@@ -13,10 +13,10 @@
 | T7 sa-server + `hertzscape` CLI | done, committed | `analyze --png` wired to sa-render (55a5b51) |
 | T10 Electron | done, committed | token via `HERTZSCAPE_TOKEN` env + preload bridge; CSP allows only the sidecar ws |
 | T8 web viewer | done, committed | 7 plugins, vitest 112, Playwright 9; Electron 13/13 against web/dist; `r` record not implemented, W-02 left for T12 |
-| T9 Iced client | **running** | Stage A = 2D views; Stage B = sa-render through `iced::widget::shader` (unblocked) |
+| T9 Iced client | done, committed | 889c649; 22 tests; C-01 0 drops |
 | T11 GPUI app | done, committed | gpui git rev e0c88ef2; G-01 59.4 fps; 42 tests |
 | T12 integration/soak/perf | **running** | W-02 live web e2e, X-01 check_surfaces.py (Iced/GPUI PENDING), T-01 soak, R-04 docs/perf.md |
-| T13 f64 precision (wire v1.1, TLV 4) | pending, **hold** | until T8 to T11 land: it refactors `SpectrumFrame` constructors used everywhere |
+| T13 f64 precision (wire v1.1, TLV 4) | **running** (isolated worktree) | merge after review; T12 runs on main meanwhile |
 | T14 zoom FFT | pending | after T13 |
 | TR1 gantt-swarm-tracker port | done | PR bsommers/gantt-swarm-tracker#1 merged 0b483c3; :4797 now served from the worktree; song in out/songs |
 | TR2 build/swarm/meta-dev tracker ports | done | build-tracker pushed to main fcd671f; swarm-tracker PR #1 merged 55da81a; meta-dev-trackers PR #1 merged 2ba823c |

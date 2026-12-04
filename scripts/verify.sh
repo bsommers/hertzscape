@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tiered verification gate. Usage: scripts/verify.sh [--quick|--full] [--only <pattern>]
-# Tiers: smoke unit security (quick) | + integration system visual (default) | + perf stress fuzz (full)
+# Tiers: smoke unit security (quick) | + integration system visual pages (default) | + perf stress fuzz (full)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/datanapps/cargo-target/spectrum-analyzer}"
@@ -32,12 +32,24 @@ tier smoke-surfaces python3 scripts/check_surfaces.py
 tier unit cargo test --workspace --quiet
 tier lint cargo clippy --workspace --quiet -- -D warnings
 [[ -f web/package.json ]] && tier unit-web bash -c 'cd web && npm test --silent'
+[[ -d electron/node_modules ]] && tier unit-electron-launch bash -c 'cd electron && npm run -s test:launch'
+have shellcheck && tier lint-scripts shellcheck scripts/install.sh scripts/start.sh electron/scripts/setup-sandbox.sh
 [[ "$MODE" == quick ]] && { [[ $FAIL == 0 ]] && echo "VERIFY: PASS ($MODE)" || echo "VERIFY: FAIL ($MODE)"; exit $FAIL; }
 
 # integration / system / visual
 [[ -x scripts/system.sh ]] && tier system scripts/system.sh
 [[ -f web/package.json ]] && tier visual-web bash -c 'cd web && npm run -s e2e --if-present'
 [[ -f electron/package.json ]] && tier system-electron bash -c 'cd electron && npm test --silent --if-present'
+# GitHub Pages site (docs/): site.json, the docs/md mirror, counters and docs/demo match their sources,
+# and docs/index.html has no broken relative links. Strict: runs (and fails without node) in default and full.
+tier pages bash -c 'node scripts/build_pages.mjs --check && node scripts/check_pages_links.mjs'
+# Headless browser smoke of the site and the Markdown viewer (needs `cd site && npm ci`).
+[[ -d site/node_modules ]] && tier pages-smoke bash -c 'cd site && npm test --silent'
+# Installer round trip: install CLI + web viewer into a throwaway prefix, doctor, uninstall, nothing left.
+# The --service and --global paths are dry-run only (they would touch systemd and /usr/local).
+tier system-install bash -c 'd=$(mktemp -d -p "$CARGO_TARGET_DIR") && scripts/install.sh --prefix "$d/p" >/dev/null 2>&1 \
+  && "$d/p/bin/hertzscape" doctor --no-gpu --port 0 >/dev/null && scripts/install.sh --prefix "$d/p" --uninstall >/dev/null \
+  && [ ! -e "$d/p" ] && scripts/install.sh --local --service --dry-run >/dev/null 2>&1 && rm -rf "$d"'
 
 if [[ "$MODE" == full ]]; then
   tier perf cargo bench --workspace --quiet

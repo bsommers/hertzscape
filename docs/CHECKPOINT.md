@@ -8,3 +8,5 @@
 - Remote build host refused SSH; building locally with CARGO_TARGET_DIR=/datanapps/cargo-target/spectrum-analyzer.
 - 2026-12-03 later: T1–T4 done+committed (efcbc16). T5 render, T6 wasm, T7 server+CLI running. Builds go to the remote host via `HERTZSCAPE_BUILD_HOST=<host> HERTZSCAPE_REMOTE_DIR=sync-<task> scripts/remote.sh …` (GPU/browser tests local).
 - Dashboards (LAN): build-tracker :8791 (`serve.py`), gantt-swarm-tracker :4797 (`~/src/tools/gantt-swarm-tracker/bin/serve.mjs --root . --host 0.0.0.0 --port 4797`), fed by `scripts/gantt_bridge.py` (background). Port 4780 is another project's tracker.
+- Name: Hertzscape (commit 341025f). Running: T5 render (pinned to wgpu 27 for Iced), T7 server+CLI, T8 web, T9 Iced client, T10 Electron, T11 GPUI. Remaining after: T12 integration (+D-11 done), T13 f64 precision (after T7), T14 zoom FFT.
+- Env: HERTZSCAPE_BUILD_HOST / HERTZSCAPE_REMOTE_DIR (legacy GRIDLINE_* accepted by scripts/remote.sh).

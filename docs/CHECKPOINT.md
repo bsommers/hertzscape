@@ -10,3 +10,7 @@
 - Dashboards (LAN): build-tracker :8791 (`serve.py`), gantt-swarm-tracker :4797 (`~/src/tools/gantt-swarm-tracker/bin/serve.mjs --root . --host 0.0.0.0 --port 4797`), fed by `scripts/gantt_bridge.py` (background). Port 4780 is another project's tracker.
 - Name: Hertzscape (commit 341025f). Running: T5 render (pinned to wgpu 27 for Iced), T7 server+CLI, T8 web, T9 Iced client, T10 Electron, T11 GPUI. Remaining after: T12 integration (+D-11 done), T13 f64 precision (after T7), T14 zoom FFT.
 - Env: HERTZSCAPE_BUILD_HOST / HERTZSCAPE_REMOTE_DIR (legacy GRIDLINE_* accepted by scripts/remote.sh).
+- T5+T7 committed (6af71c7). Running: T8 web, T9 Iced, T10 Electron, T11 GPUI; TR1/TR2 tracker ports in /datanapps/work/trackers/* worktrees (branches from origin; orchestrator commits/pushes: main where safe, PR where owner has overlapping local edits).
+- T13 (f64 precision) deferred until T8–T11 land: its SpectrumFrame constructor refactor would break in-flight agents.
+- Follow-up: wire `hertzscape analyze --png` to sa-render (T7 left it as "no renderer").
+- Token collector (scripts/token_collector.py, bg) + .tracker/agents.map.json (local, gitignored) feed gantt token lanes.

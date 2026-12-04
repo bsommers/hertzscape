@@ -42,7 +42,7 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 
 ## Build host
 - Use `HERTZSCAPE_BUILD_HOST=<build-host> HERTZSCAPE_REMOTE_DIR=sync-<task> scripts/remote.sh <cmd>`. It rsyncs, runs remotely, and falls back to local.
-- Reachability is intermittent: plain `ssh <build-host>` usually works, `-4` is refused, and `<build-host>` worked for T7. Never write the host name into repo files.
+- Reachability is intermittent: plain `ssh <build-host>` usually works, `-4` is refused, and the `.local` name worked for T7. Never write the host name into repo files.
 - GPU/visual tests, browser tests, Electron and GUI screenshots run locally (AMD RADV GPUs + lavapipe).
 
 ## Decisions (with reasons)

@@ -6,4 +6,4 @@
 - Gate: `cargo fmt -p <crate>`, `cargo clippy -p <crate> -- -D warnings`, `cargo test -p <crate>` must pass before you report done.
 - Do NOT run git commit; the orchestrator commits per wave.
 ## Build tracker
-Report progress with `python3 ~/src/tools/build-tracker/track.py --dir ./.tracker set <task-id> running "<note>"` when you start and at milestones, and `done`/`failed` with a one-line note at the end. Never edit status.json.
+Report progress with `python3 ~/src/tools/build-tracker/track.py --dir .tracker set <task-id> running "<note>"` when you start and at milestones, and `done`/`failed` with a one-line note at the end. Never edit status.json.

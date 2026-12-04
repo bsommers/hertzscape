@@ -17,3 +17,7 @@ dist/
 out/
 __pycache__/
 .claude/worktrees/
+.tracker/status.json
+.tracker/plan.json
+.tracker/tasks.json
+.tracker/sound-presets.json

@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-04 (all planned work done; verify.sh default PASS)
+# Checkpoint: 2026-12-04 (all work committed and pushed; Pages live; verify.sh default PASS)
 
 ## Project
 **Hertzscape**, a neon Tron-style spectrum analyzer: a Rust DSP core with server and CLI, plus four front-ends (web, Iced, Electron, GPUI).
@@ -63,6 +63,8 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Pages: KaTeX 0.16 low-severity advisory (fix needs 0.19, breaking); architecture.svg labels are faint on the dark site.
 - After any web/ change: `cd web && npm run build && node scripts/build_pages.mjs` (docs/demo is a copy of web/dist).
 - Electron dev on this host needs `npm run setup-sandbox` once (sudo), not yet run by the user.
+- GitHub Pages enabled 2026-12-04 (main, /docs): https://bsommers.github.io/hertzscape/ (built, site and /demo/ return 200).
+- The user is installing the Electron .deb; apt needs an absolute or `./`-from-repo-root path (`sudo apt install ./electron/release/hertzscape-electron_0.1.0_amd64.deb`). The postinst chrome-sandbox fix is untested until that runs.
 - FIXED 97c3c2f: sa-render tests serialize GPU use (edge binary segfaulted ~1/3 runs in parallel).
 - Web has no zoom key (Zoom input only; +/- are camera zoom); Iced has no --zoom flag (z/Z keys only).
 

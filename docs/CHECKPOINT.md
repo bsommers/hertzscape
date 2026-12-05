@@ -65,6 +65,7 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Electron dev on this host needs `npm run setup-sandbox` once (sudo), not yet run by the user.
 - GitHub Pages enabled 2026-12-04 (main, /docs): https://bsommers.github.io/hertzscape/ (built, site and /demo/ return 200).
 - Electron .deb verified on a real install 2026-12-04: postinst set /opt/Hertzscape/chrome-sandbox root 4755, `hertzscape-desktop` launches and works. (apt needs an absolute or `./`-from-repo-root path.)
+- Release v0.1.0 published 2026-12-04 (tag on main): .deb + AppImage rebuilt from the tagged commit + SHA256SUMS; https://github.com/bsommers/hertzscape/releases/tag/v0.1.0
 - FIXED 97c3c2f: sa-render tests serialize GPU use (edge binary segfaulted ~1/3 runs in parallel).
 - Web has no zoom key (Zoom input only; +/- are camera zoom); Iced has no --zoom flag (z/Z keys only).
 

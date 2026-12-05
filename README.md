@@ -1,5 +1,7 @@
 # Hertzscape
 
+[![Release](https://img.shields.io/github/v/release/bsommers/hertzscape)](https://github.com/bsommers/hertzscape/releases/latest) [![License](https://img.shields.io/github/license/bsommers/hertzscape)](LICENSE)
+
 A neon, Tron-style spectrum analyzer. A Rust DSP core feeds glowing 3D meshes, waterfalls, band strips, scopes, constellations and tunnels, live from audio, files, network streams and SDR.
 
 **Website and live demo: <https://bsommers.github.io/hertzscape/>** (the web viewer runs in your browser, no install: [launch the demo](https://bsommers.github.io/hertzscape/demo/?demo=1)).
@@ -25,6 +27,15 @@ A neon, Tron-style spectrum analyzer. A Rust DSP core feeds glowing 3D meshes, w
 | ![Iced client](docs/assets/iced-client.png) | ![GPUI app](docs/assets/gpui-app.png) |
 
 ## Install
+
+**Download the desktop app:** [latest release](https://github.com/bsommers/hertzscape/releases/latest) (Linux x86_64 `.deb` and AppImage, with `SHA256SUMS`). On Debian or Ubuntu:
+
+```bash
+sudo apt install ./hertzscape-electron_*_amd64.deb   # the ./ (or a full path) is required
+hertzscape-desktop
+```
+
+Or install from source:
 
 ```bash
 scripts/install.sh                          # CLI + web viewer into ~/.local (no root), live audio on

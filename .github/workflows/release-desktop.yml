@@ -14,10 +14,6 @@ on:
       tag:
         description: Release tag to build (must already have a GitHub release)
         required: true
-      lumagrid_ref:
-        description: bsommers/lumagrid commit the web viewer is built against
-        required: true
-        default: 9579e71c297327bf8bf078b6317466c66050f003
 
 permissions:
   contents: read
@@ -62,26 +58,18 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           path: hertzscape
           persist-credentials: false
-      # web/package.json depends on file:../../graphics/lumagrid
-      - name: Check out lumagrid
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: bsommers/lumagrid
-          ref: ${{ inputs.lumagrid_ref }}
-          path: graphics/lumagrid
-          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
-      - name: Build lumagrid
-        working-directory: graphics/lumagrid
-        # npm install, not ci: the pinned commit's package-lock.json is out of sync (fixed upstream later).
-        run: npm install --no-audit --no-fund && npm run build
-      - name: Build the web viewer
-        working-directory: hertzscape/web
-        run: npm ci --no-audit --no-fund && npm run build
-
+      # The web viewer is platform-independent. docs/demo is the committed copy of web/dist that the
+      # Linux packages bundle (verify.sh's pages tier fails if they differ), so every platform ships
+      # the same viewer and CI needs neither the lumagrid checkout nor wasm-pack.
+      - name: Use the committed web viewer build
+        working-directory: hertzscape
+        run: |
+          test -f docs/demo/index.html
+          rm -rf web/dist && mkdir -p web && cp -R docs/demo web/dist
       - name: Build the hertzscape sidecar
         working-directory: hertzscape
         run: |

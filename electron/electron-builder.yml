@@ -9,6 +9,7 @@ files:
   - dist/**/*
   - stub/**/*
   - package.json
+  - build/icon.png
 asar: true
 # The stub page is served by the sidecar (a separate process), so it cannot live inside the asar.
 asarUnpack:
@@ -27,6 +28,9 @@ extraResources:
     to: web/
 linux:
   target: [AppImage, deb]
+  # Icons: build/icon.svg is the source (same art as docs/assets/icon.svg); regenerate with scripts/make-icons.sh.
+  # One PNG per size for the hicolor theme (desktop launchers, docks).
+  icon: build/icons
   category: Science
   executableName: hertzscape-desktop
   synopsis: Neon spectrum analyzer
@@ -39,6 +43,8 @@ deb:
   afterInstall: linux/after-install.tpl
 mac:
   target: [dmg]
+  # Padded to Apple's icon grid (824 px art on a 1024 px canvas).
+  icon: build/icon-mac.png
   category: public.app-category.developer-tools
   hardenedRuntime: true
   identity: null
@@ -48,6 +54,7 @@ dmg:
   title: Hertzscape
 win:
   target: [nsis]
+  icon: build/icon.ico
   signAndEditExecutable: false
 nsis:
   oneClick: false

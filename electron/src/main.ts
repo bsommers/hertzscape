@@ -10,6 +10,8 @@ import { findBinary, findWebDir, newToken, pickFreePort, Sidecar, SidecarError }
 
 const BG = "#02040a";
 const APP_ROOT = path.resolve(__dirname, "..");
+/** Window/taskbar icon on Linux and Windows (macOS takes the bundle icon). Packed into the asar via electron-builder `files`. */
+const WINDOW_ICON = path.join(APP_ROOT, "build", "icon.png");
 const HEALTH_TIMEOUT_MS = Number(process.env.HERTZSCAPE_HEALTH_TIMEOUT_MS) || 10_000;
 
 app.setName("Hertzscape");
@@ -228,6 +230,7 @@ function showErrorWindow(title: string, detail: string, stderrTail: string): Bro
     height: 560,
     title: "Hertzscape — sidecar failed",
     backgroundColor: BG,
+    icon: WINDOW_ICON,
     webPreferences: secureWebPreferences(),
   });
   const html = `<!doctype html><html><head><meta charset="utf-8">
@@ -253,6 +256,7 @@ function createMainWindow(url: string): BrowserWindow {
     minHeight: 500,
     title: "Hertzscape",
     backgroundColor: BG,
+    icon: WINDOW_ICON,
     show: false,
     autoHideMenuBar: false,
     ...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" as const } : {}),

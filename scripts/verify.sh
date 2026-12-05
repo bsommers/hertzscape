@@ -33,7 +33,7 @@ tier unit cargo test --workspace --quiet
 tier lint cargo clippy --workspace --quiet -- -D warnings
 [[ -f web/package.json ]] && tier unit-web bash -c 'cd web && npm test --silent'
 [[ -d electron/node_modules ]] && tier unit-electron-launch bash -c 'cd electron && npm run -s test:launch'
-have shellcheck && tier lint-scripts shellcheck scripts/install.sh scripts/start.sh electron/scripts/setup-sandbox.sh
+have shellcheck && tier lint-scripts shellcheck scripts/install.sh scripts/start.sh electron/scripts/setup-sandbox.sh electron/scripts/make-icons.sh
 [[ "$MODE" == quick ]] && { [[ $FAIL == 0 ]] && echo "VERIFY: PASS ($MODE)" || echo "VERIFY: FAIL ($MODE)"; exit $FAIL; }
 
 # integration / system / visual

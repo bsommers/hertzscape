@@ -12,7 +12,7 @@
     "cli": 7,
     "shortcuts": 12,
     "crates": 11,
-    "rustTests": 323
+    "rustTests": 324
   },
   "surfaces": [
     "CLI",

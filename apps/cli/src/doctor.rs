@@ -153,8 +153,20 @@ fn audio_check() -> Check {
             "audio",
             Status::Warn,
             "audio feature compiled but no input devices found",
-            "connect a microphone/line input or check PipeWire/PulseAudio/ALSA permissions",
+            audio_remedy(),
         )
+    }
+}
+
+/// What to check when no audio input is found, in the host OS's own terms.
+#[cfg(feature = "audio")]
+fn audio_remedy() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "connect a microphone or line input, and allow desktop apps to use it (Settings > Privacy & security > Microphone)"
+    } else if cfg!(target_os = "macos") {
+        "connect a microphone or line input, and allow microphone access for this app or terminal (System Settings > Privacy & Security > Microphone)"
+    } else {
+        "connect a microphone/line input or check PipeWire/PulseAudio/ALSA permissions"
     }
 }
 
@@ -291,4 +303,20 @@ fn sandbox_check() -> Option<Check> {
         ),
         None => check("sandbox", Status::Ok, "no AppArmor userns restriction", ""),
     })
+}
+
+#[cfg(all(test, feature = "audio"))]
+mod tests {
+    use super::audio_remedy;
+
+    #[test]
+    fn n07_audio_remedy_names_this_os_audio_settings() {
+        let r = audio_remedy();
+        if cfg!(target_os = "linux") {
+            assert!(r.contains("PipeWire"), "{r}");
+        } else {
+            assert!(!r.contains("ALSA") && !r.contains("PipeWire"), "{r}");
+            assert!(r.contains("Privacy"), "{r}");
+        }
+    }
 }

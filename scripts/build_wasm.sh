@@ -5,7 +5,12 @@
 # (installed automatically when missing or mismatched).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/datanapps/cargo-target/spectrum-analyzer}"
+# Default: the author's shared target dir when it exists, else the workspace's own target/.
+if [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
+  if [[ -d /datanapps/cargo-target ]]; then CARGO_TARGET_DIR=/datanapps/cargo-target/spectrum-analyzer
+  else CARGO_TARGET_DIR="$PWD/target"; fi
+fi
+export CARGO_TARGET_DIR
 PROFILE=release
 [[ "${1:-}" == "--debug" ]] && PROFILE=debug
 OUT=web/src/wasm/pkg

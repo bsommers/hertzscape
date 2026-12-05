@@ -307,14 +307,7 @@ ensure_web_dist() { # returns 1 when web/dist cannot be produced
     note "skipping web viewer: web/dist is not built and npm is not installed (install Node.js, then: cd web && npm ci && npm run build)"
     return 1
   fi
-  if [ ! -d "$REPO/web/src/wasm/pkg" ]; then
-    if command -v wasm-pack >/dev/null 2>&1; then
-      run bash "$REPO/scripts/build_wasm.sh"
-    else
-      note "skipping web viewer: web/src/wasm/pkg is missing and wasm-pack is not installed (cargo install wasm-pack, then re-run)"
-      return 1
-    fi
-  fi
+  # `npm run build` builds web/src/wasm/pkg first when it is missing (web/scripts/ensure-wasm.mjs).
   [ -d "$REPO/web/node_modules" ] || run npm --prefix "$REPO/web" ci
   run npm --prefix "$REPO/web" run build
   [ "$DRY_RUN" -eq 1 ] || [ -f "$REPO/web/dist/index.html" ] || { note "web build produced no index.html; skipping viewer"; return 1; }

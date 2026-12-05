@@ -64,7 +64,7 @@ jobs:
 
       # The web viewer is platform-independent. docs/demo is the committed copy of web/dist that the
       # Linux packages bundle (verify.sh's pages tier fails if they differ), so every platform ships
-      # the same viewer and CI needs neither the lumagrid checkout nor wasm-pack.
+      # byte-for-byte the same viewer. (web-clean-build.yml checks that it builds from a fresh clone.)
       - name: Use the committed web viewer build
         working-directory: hertzscape
         run: |

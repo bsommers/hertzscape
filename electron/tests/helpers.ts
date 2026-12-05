@@ -41,6 +41,9 @@ export async function launch(extraEnv: Record<string, string> = {}): Promise<Lau
       // HERTZSCAPE_TEST_WEB=dist to run them against web/dist instead.
       HERTZSCAPE_WEB_DIR: process.env.HERTZSCAPE_TEST_WEB === "dist" ? path.join(ROOT, "..", "web", "dist") : STUB_DIR,
       HERTZSCAPE_TEST_NO_EXTERNAL: "1",
+      // Without this, a running installed Hertzscape holds the single-instance lock and every
+      // test instance quits at once ("Target page, context or browser has been closed").
+      HERTZSCAPE_ALLOW_MULTI: "1",
     },
     extraEnv,
   );

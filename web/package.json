@@ -6,10 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/ensure-wasm.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
+    "pretypecheck": "node scripts/ensure-wasm.mjs",
     "typecheck": "tsc --noEmit",
     "wasm": "../scripts/build_wasm.sh"
   },

@@ -1,0 +1,53 @@
+# Builds the web viewer from a fresh clone (no generated WASM package, no prior node_modules),
+# laid out as web/package.json expects: lumagrid checked out at ../graphics/lumagrid.
+# Catches anything that only builds because of leftovers in a developer's checkout.
+name: Web viewer clean build
+
+on:
+  push:
+    branches: [main]
+    paths: [web/**, crates/sa-wasm/**, crates/sa-dsp/**, crates/sa-core/**, scripts/build_wasm.sh, Cargo.lock, .github/workflows/web-clean-build.yml]
+  pull_request:
+    paths: [web/**, crates/sa-wasm/**, crates/sa-dsp/**, crates/sa-core/**, scripts/build_wasm.sh, Cargo.lock, .github/workflows/web-clean-build.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The bsommers/lumagrid commit the web viewer is built and tested against.
+  LUMAGRID_REF: 9579e71c297327bf8bf078b6317466c66050f003
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hertzscape
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bsommers/lumagrid
+          ref: ${{ env.LUMAGRID_REF }}
+          path: graphics/lumagrid
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build lumagrid
+        working-directory: graphics/lumagrid
+        # npm install, not ci: the pinned commit's package-lock.json is out of sync (fixed upstream later).
+        run: npm install --no-audit --no-fund && npm run build
+      - name: Build the web viewer (builds the WASM package on the way)
+        working-directory: hertzscape/web
+        run: |
+          test ! -e src/wasm/pkg
+          npm ci --no-audit --no-fund
+          npm run build
+          test -f dist/index.html
+          ls dist/assets/*.wasm
+      - name: Unit tests
+        working-directory: hertzscape/web
+        run: npm test --silent

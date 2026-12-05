@@ -85,6 +85,7 @@ The web viewer depends on [lumagrid](https://github.com/bsommers/lumagrid) as a 
 
 ```bash
 cd web && npm install && npm run build   # output in web/dist, served by `hertzscape serve`
+                                          # (first builds the DSP to WASM: needs cargo + rustup)
 npm run dev                               # or a Vite dev server
 ```
 

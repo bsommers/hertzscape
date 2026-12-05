@@ -70,6 +70,7 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - v0.1.0 also has macOS arm64/x64 .dmg and Windows x64 NSIS .exe, built by .github/workflows/release-desktop.yml (workflow_dispatch tag=...; bundles docs/demo as web/dist; ad-hoc signed / unsigned; smoke-tested sidecar only, UI untested on real hardware). SHA256SUMS merged.
 - Web viewer builds from a fresh clone (web/scripts/ensure-wasm.mjs prebuild + tsconfig paths pinning React types); CI guard .github/workflows/web-clean-build.yml. Clean build is byte-identical to docs/demo. doctor audio remedy is per-OS (N-07). Electron tests set HERTZSCAPE_ALLOW_MULTI=1 so a running installed app no longer breaks them.
 - v0.1.1 (2026-12-05): version bumped in Cargo.toml and the electron/ and web/ package.json files. Released with all platforms (7 assets). Audio enumeration hang fixed after the tag: process-wide lock around cpal open/enumerate/close in sa-ingest audio.rs (PipeWire ALSA plugin deadlock in snd_pcm_close), test A-01; ships in the next release.
+- v0.1.2 (2026-12-05): ships the audio enumeration hang fix; same 7-asset layout (Linux built locally, macOS/Windows via release-desktop.yml).
 - FIXED 97c3c2f: sa-render tests serialize GPU use (edge binary segfaulted ~1/3 runs in parallel).
 - Web has no zoom key (Zoom input only; +/- are camera zoom); Iced has no --zoom flag (z/Z keys only).
 

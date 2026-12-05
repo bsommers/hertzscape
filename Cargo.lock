@@ -3107,7 +3107,7 @@ checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
 name = "hertzscape"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -3125,7 +3125,7 @@ dependencies = [
 
 [[package]]
 name = "hertzscape-client"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "futures",
  "iced",
@@ -3143,7 +3143,7 @@ dependencies = [
 
 [[package]]
 name = "hertzscape-gpui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "futures-util",
  "gpui",
@@ -6234,7 +6234,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "sa-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "num-complex",
  "schemars 0.8.22",
@@ -6245,7 +6245,7 @@ dependencies = [
 
 [[package]]
 name = "sa-dsp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "criterion 0.5.1",
  "num-complex",
@@ -6257,7 +6257,7 @@ dependencies = [
 
 [[package]]
 name = "sa-ingest"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cpal",
  "num-complex",
@@ -6275,7 +6275,7 @@ dependencies = [
 
 [[package]]
 name = "sa-proto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "proptest",
  "sa-core",
@@ -6287,7 +6287,7 @@ dependencies = [
 
 [[package]]
 name = "sa-render"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bytemuck",
  "criterion 0.5.1",
@@ -6303,7 +6303,7 @@ dependencies = [
 
 [[package]]
 name = "sa-server"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "futures-util",
@@ -6321,7 +6321,7 @@ dependencies = [
 
 [[package]]
 name = "sa-shaders"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "naga 30.0.2",
  "serde",
@@ -6330,7 +6330,7 @@ dependencies = [
 
 [[package]]
 name = "sa-wasm"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "sa-core",
  "sa-dsp",

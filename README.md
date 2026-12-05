@@ -28,7 +28,7 @@ A neon, Tron-style spectrum analyzer. A Rust DSP core feeds glowing 3D meshes, w
 
 ## Install
 
-**Download the desktop app:** [latest release](https://github.com/bsommers/hertzscape/releases/latest) (Linux x86_64 `.deb` and AppImage, with `SHA256SUMS`). On Debian or Ubuntu:
+**Download the desktop app:** [latest release](https://github.com/bsommers/hertzscape/releases/latest): Linux (`.deb`, AppImage), macOS (Apple Silicon and Intel `.dmg`) and Windows (x64 installer), with `SHA256SUMS`. The macOS and Windows builds are unsigned; the release notes say how to open them. On Debian or Ubuntu:
 
 ```bash
 sudo apt install ./hertzscape-electron_*_amd64.deb   # the ./ (or a full path) is required

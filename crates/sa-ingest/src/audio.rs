@@ -3,9 +3,14 @@
 //! cpal streams are not `Send` on every platform, so a dedicated thread owns the stream. The
 //! audio callback only pushes into a lock-free SPSC ring (rtrb); it never blocks or allocates.
 //! Samples that do not fit are dropped and counted ([`AudioSource::overflowed`]).
+//!
+//! Opening, enumerating and closing devices is serialized process-wide ([`backend_lock`]): on
+//! Linux, ALSA's PipeWire plugin deadlocks when several threads open and close PCMs at once
+//! (`snd_pcm_close` joins a PipeWire loop thread that never exits). The audio callback never
+//! takes the lock.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -18,6 +23,15 @@ use crate::{MAX_BLOCK_SAMPLES, t0_ns, uri::Uri};
 
 /// How long `read` waits for the first frame before reporting `Timeout`.
 const READ_WAIT: Duration = Duration::from_secs(1);
+
+static BACKEND: Mutex<()> = Mutex::new(());
+
+/// Held while any cpal device or stream is opened, enumerated or dropped (see the module docs).
+/// Hold it until every `cpal::Device`/`cpal::Stream` created under it has been dropped.
+fn backend_lock() -> MutexGuard<'static, ()> {
+    // The guarded data is `()`, so a panic while holding it leaves nothing inconsistent.
+    BACKEND.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub struct AudioSource {
     cons: Consumer<f32>,
@@ -77,6 +91,8 @@ impl AudioSource {
         let overflow = Arc::new(AtomicU64::new(0));
         let (stop2, ov2) = (stop.clone(), overflow.clone());
         let thread = std::thread::spawn(move || {
+            // The closure's locals (the device, a half-built stream on error) drop before the guard.
+            let guard = backend_lock();
             let setup = (|| -> Result<(cpal::Stream, Consumer<f32>, SourceInfo), SourceError> {
                 let dev = find_device(&name)?;
                 let sup = dev
@@ -115,6 +131,7 @@ impl AudioSource {
                 };
                 Ok((stream, cons, info))
             })();
+            drop(guard);
             match setup {
                 Ok((stream, cons, info)) => {
                     if tx.send(Ok((cons, info))).is_err() {
@@ -123,6 +140,7 @@ impl AudioSource {
                     while !stop2.load(Ordering::Relaxed) {
                         std::thread::park_timeout(Duration::from_millis(200));
                     }
+                    let _guard = backend_lock();
                     drop(stream);
                 }
                 Err(e) => {
@@ -202,6 +220,8 @@ impl Drop for AudioSource {
 
 /// Input devices on the default host (empty if none or the host is unavailable).
 pub fn list_devices() -> Vec<SourceInfo> {
+    // Declared first, so it is released after the host and every enumerated device drop.
+    let _guard = backend_lock();
     let host = cpal::default_host();
     let Ok(devs) = host.input_devices() else {
         return Vec::new();

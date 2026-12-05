@@ -76,7 +76,8 @@ jobs:
 
       - name: Build lumagrid
         working-directory: graphics/lumagrid
-        run: npm ci --no-audit --no-fund && npm run build
+        # npm install, not ci: the pinned commit's package-lock.json is out of sync (fixed upstream later).
+        run: npm install --no-audit --no-fund && npm run build
       - name: Build the web viewer
         working-directory: hertzscape/web
         run: npm ci --no-audit --no-fund && npm run build

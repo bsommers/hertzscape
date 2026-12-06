@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-05 (v0.1.4 released, all platforms with app icon; all work committed and pushed)
+# Checkpoint: 2026-12-06 (v0.1.4 released, all platforms with app icon; all work committed and pushed)
 
 ## Project
 **Hertzscape**, a neon Tron-style spectrum analyzer: a Rust DSP core with server and CLI, plus four front-ends (web, Iced, Electron, GPUI).
@@ -85,3 +85,8 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Published 2026-12-04: public https://github.com/bsommers/hertzscape (remote `github`, main tracks it). History was rewritten to drop host name, LAN IP and home paths; the old local history is on branch `pre-publish-history`. Push with the bsommers token per command. License: Apache-2.0.
 - Possible next work (none started): GitHub repo + README/showcase, release binaries, web zoom key, Iced --zoom flag,
   Tunnel cylindrical shader, Electron remote-server CSP, compile-check the sa-ingest `sdr` feature.
+
+## Resume here (2026-12-06)
+- State: main == github/main at the v0.1.4 checkpoint commit; tags v0.1.0..v0.1.4 pushed; nothing uncommitted.
+- Release recipe: bump versions (Cargo.toml, electron/web package.json, docs/assets/data/site.json, docs/index.html), `cargo update -w`, refresh both lockfiles, rebuild web + `node scripts/build_pages.mjs`, `scripts/verify.sh`, commit, annotated tag, push; build the Linux packages locally (`cargo build --release -p hertzscape`, `cd electron && npm run dist`); `gh release create` with deb, AppImage and SHA256SUMS; then `gh workflow run release-desktop.yml -f tag=vX.Y.Z` for macOS and Windows.
+- Open ideas (none started): real-hardware test of the macOS and Windows apps; macOS notarization and Windows signing (need certificates); `scripts/verify.sh --full` (bench, SDR soak, fuzz) never run; web zoom key; Iced `--zoom` flag.

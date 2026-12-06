@@ -55,7 +55,8 @@ dmg:
 win:
   target: [nsis]
   icon: build/icon.ico
-  signAndEditExecutable: false
+  # No certificate: skip signing, but still embed the icon and version metadata in the .exe.
+  signExecutable: false
 nsis:
   oneClick: false
   perMachine: false

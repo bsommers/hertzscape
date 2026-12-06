@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-05 (v0.1.3 release in progress; all work committed and pushed)
+# Checkpoint: 2026-12-05 (v0.1.3 released; Windows exe icon fix on main, unreleased)
 
 ## Project
 **Hertzscape**, a neon Tron-style spectrum analyzer: a Rust DSP core with server and CLI, plus four front-ends (web, Iced, Electron, GPUI).
@@ -72,7 +72,7 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - v0.1.1 (2026-12-05): version bumped in Cargo.toml and the electron/ and web/ package.json files. Released with all platforms (7 assets). Audio enumeration hang fixed after the tag: process-wide lock around cpal open/enumerate/close in sa-ingest audio.rs (PipeWire ALSA plugin deadlock in snd_pcm_close), test A-01; ships in the next release.
 - v0.1.2 (2026-12-05): released with all platforms (7 assets, merged SHA256SUMS), tag 6c8717c; ships the audio enumeration hang fix. Workflow run 47563744661 all green. https://github.com/bsommers/hertzscape/releases/tag/v0.1.2
 - Electron app icon (3ad9a51): electron/build/ (icon.svg source, icons/ hicolor set, icon-mac.png padded, icon.ico); regenerate with electron/scripts/make-icons.sh.
-- v0.1.3 (2026-12-05): ships the app icon; same 7-asset layout.
+- v0.1.3 (2026-12-05): released, 7 assets, workflow run 47586265194 green. Windows .exe had no embedded icon (signAndEditExecutable:false also skipped resedit); fixed after the tag with win.signExecutable:false (verified locally: 7 icon sizes + version info in Hertzscape.exe). Ships in the next release.
 - FIXED 97c3c2f: sa-render tests serialize GPU use (edge binary segfaulted ~1/3 runs in parallel).
 - Web has no zoom key (Zoom input only; +/- are camera zoom); Iced has no --zoom flag (z/Z keys only).
 

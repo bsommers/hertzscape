@@ -2,6 +2,8 @@
 | Script | Purpose |
 |---|---|
 | verify.sh | Tiered gate: `--quick` (smoke+unit+security), default (+integration/system/visual/pages), `--full` (+perf/stress/fuzz) |
+| stress.sh | Repeat the concurrency, fault and property tests (`scripts/stress.sh [iterations]`) |
+| fuzz.sh | cargo-fuzz every untrusted-input parser (`scripts/fuzz.sh [seconds] [target...]`); needs nightly + cargo-fuzz |
 | remote.sh | Run any command on the remote build host named by `$HERTZSCAPE_BUILD_HOST` (rsync source, run there); local fallback |
 | check_generated.sh | Drift check for generated files (control schema, golden frames, GLSL/palettes) |
 | build_wasm.sh | Build sa-wasm into web/src/wasm/pkg (T6) |

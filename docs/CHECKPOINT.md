@@ -91,9 +91,9 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Release recipe: bump versions (Cargo.toml, electron/web package.json, docs/assets/data/site.json, docs/index.html), `cargo update -w`, refresh both lockfiles, rebuild web + `node scripts/build_pages.mjs`, `scripts/verify.sh`, commit, annotated tag, push; build the Linux packages locally (`cargo build --release -p hertzscape`, `cd electron && npm run dist`); `gh release create` with deb, AppImage and SHA256SUMS; then `gh workflow run release-desktop.yml -f tag=vX.Y.Z` for macOS and Windows.
 - Open ideas (none started): real-hardware test of the macOS and Windows apps; macOS notarization and Windows signing (need certificates); `scripts/verify.sh --full` (bench, SDR soak, fuzz) never run; web zoom key; Iced `--zoom` flag.
 
-## Resume here (2026-12-09, uncommitted)
-- Added `scripts/stress.sh`, `scripts/fuzz.sh`, `fuzz/` (6 cargo-fuzz targets); `verify.sh --full` now fails if either script is missing.
-- Fixed FLAC unbounded allocation (symphonia 0.5.5 comment/picture lengths, incl. base64 picture in a comment): new `crates/sa-ingest/src/flac.rs` presents unused metadata blocks as padding. Tests `crates/sa-ingest/tests/flac_alloc.rs`.
-- Green: fmt, clippy and workspace tests (excluding `hertzscape-gpui`), all 6 fuzz targets 60 s (`audio_file` also 300 s), stress (20 iterations), T-01 soak (before the FLAC fix), benches.
-- Next: commit when asked; v0.1.4 as released still has the FLAC bug, so consider v0.1.5 (release recipe above).
-- Local gaps: `hertzscape-gpui` does not link (missing libxkbcommon-x11), so a plain `verify.sh` fails here; `tests/stress/sdr_soak.sh` reuses an existing debug binary and can test a stale build.
+## Resume here (2026-12-09, releasing v0.1.5)
+- Requested: commit and release v0.1.5.
+- Done: FLAC fix committed; version bumped, lockfiles (including fuzz/) and pages rebuilt.
+- Running: workspace gate on the remote build host and local `scripts/verify.sh` (a local gpui link failure is expected).
+- Next: release commit, annotated tag, push; deb, AppImage and SHA256SUMS; GitHub release; desktop workflow.
+- Local gaps: `hertzscape-gpui` does not link here (libxkbcommon-x11); `tests/stress/sdr_soak.sh` reuses an existing debug binary.

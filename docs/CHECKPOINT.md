@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-10 (v0.1.5 released; all work committed and pushed)
+# Checkpoint: 2026-12-10 (v0.1.6 released; all work committed and pushed)
 
 ## Project
 **Hertzscape**, a neon Tron-style spectrum analyzer: a Rust DSP core with server and CLI, plus four front-ends (web, Iced, Electron, GPUI).
@@ -102,3 +102,7 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Pushed to github/main; no background agents running.
 - Open ideas: real-hardware test of the macOS and Windows apps; macOS notarization and Windows signing; Tunnel cylindrical shader; Electron remote-server CSP and sidecar orphan on SIGKILL; compile-check the sa-ingest `sdr` feature.
 - The "When TR1 finishes" and older open-idea notes above are historical.
+
+## Resume here (2026-12-10, v0.1.6 released)
+- v0.1.6 tagged, pushed and published (deb, AppImage, both dmg, Windows exe, SHA256SUMS verified; workflow run 48672776124). Ships the web `z`/`Z` zoom keys and Iced `--zoom`. `scripts/verify.sh` default tier passed before tagging. No background work running.
+- Not tested: macOS and Windows apps on real hardware; the Iced window by eye.

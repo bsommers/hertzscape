@@ -96,3 +96,9 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Done this session: `scripts/stress.sh`, `scripts/fuzz.sh`, `fuzz/`; fixed the FLAC unbounded allocation (`crates/sa-ingest/src/flac.rs`).
 - Local gaps: `hertzscape-gpui` does not link here (libxkbcommon-x11), so build the full workspace on the remote build host; render tests need a GPU, so run them locally. `tests/stress/sdr_soak.sh` reuses an existing debug binary and can test a stale build.
 - Open ideas (none started): real-hardware test of the macOS and Windows apps; macOS notarization and Windows signing; web zoom key; Iced `--zoom` flag.
+
+## Resume here (2026-12-10, after the zoom keys)
+- Added after v0.1.5 (not released): web `z`/`Z` zoom keys and Iced `--zoom CENTER:SPAN`. Iced fmt/clippy/test passed on the build host; web vitest 145 and the browser tests passed. Electron tests and the Iced window were not run.
+- Pushed to github/main; no background agents running.
+- Open ideas: real-hardware test of the macOS and Windows apps; macOS notarization and Windows signing; Tunnel cylindrical shader; Electron remote-server CSP and sidecar orphan on SIGKILL; compile-check the sa-ingest `sdr` feature.
+- The "When TR1 finishes" and older open-idea notes above are historical.

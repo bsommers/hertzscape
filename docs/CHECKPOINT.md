@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-06 (v0.1.4 released, all platforms with app icon; all work committed and pushed)
+# Checkpoint: 2026-12-10 (v0.1.5 released; all work committed and pushed)
 
 ## Project
 **Hertzscape**, a neon Tron-style spectrum analyzer: a Rust DSP core with server and CLI, plus four front-ends (web, Iced, Electron, GPUI).
@@ -91,9 +91,8 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - Release recipe: bump versions (Cargo.toml, electron/web package.json, docs/assets/data/site.json, docs/index.html), `cargo update -w`, refresh both lockfiles, rebuild web + `node scripts/build_pages.mjs`, `scripts/verify.sh`, commit, annotated tag, push; build the Linux packages locally (`cargo build --release -p hertzscape`, `cd electron && npm run dist`); `gh release create` with deb, AppImage and SHA256SUMS; then `gh workflow run release-desktop.yml -f tag=vX.Y.Z` for macOS and Windows.
 - Open ideas (none started): real-hardware test of the macOS and Windows apps; macOS notarization and Windows signing (need certificates); `scripts/verify.sh --full` (bench, SDR soak, fuzz) never run; web zoom key; Iced `--zoom` flag.
 
-## Resume here (2026-12-09, releasing v0.1.5)
-- Requested: commit and release v0.1.5.
-- Done: FLAC fix committed; version bumped, lockfiles (including fuzz/) and pages rebuilt.
-- Running: workspace gate on the remote build host and local `scripts/verify.sh` (a local gpui link failure is expected).
-- Next: release commit, annotated tag, push; deb, AppImage and SHA256SUMS; GitHub release; desktop workflow.
-- Local gaps: `hertzscape-gpui` does not link here (libxkbcommon-x11); `tests/stress/sdr_soak.sh` reuses an existing debug binary.
+## Resume here (2026-12-10, v0.1.5 released)
+- State: v0.1.5 tagged, pushed and published (deb, AppImage, both dmg, Windows exe, SHA256SUMS verified). No background work running.
+- Done this session: `scripts/stress.sh`, `scripts/fuzz.sh`, `fuzz/`; fixed the FLAC unbounded allocation (`crates/sa-ingest/src/flac.rs`).
+- Local gaps: `hertzscape-gpui` does not link here (libxkbcommon-x11), so build the full workspace on the remote build host; render tests need a GPU, so run them locally. `tests/stress/sdr_soak.sh` reuses an existing debug binary and can test a stale build.
+- Open ideas (none started): real-hardware test of the macOS and Windows apps; macOS notarization and Windows signing; web zoom key; Iced `--zoom` flag.

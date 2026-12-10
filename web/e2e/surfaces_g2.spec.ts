@@ -89,3 +89,21 @@ test("g2_r_key_and_button_record_glfs_download", async ({ page }) => {
   expect(glfsFrames(await readFile((await (await dl2).path())!))).toBeGreaterThan(5);
   await expect.poll(() => hz<string>(page, "recording")).toBe("off");
 });
+
+// cap:zoom
+test("g2_z_keys_step_the_zoom_band", async ({ page }) => {
+  await page.goto("/?demo=1");
+  await page.waitForFunction(() => (window.__hertzscape?.frames() ?? 0) > 5);
+  const input = page.getByLabel("Zoom center:span");
+  await page.keyboard.press("z");
+  await expect(input).toHaveValue(/^[\d.]+:6000$/);
+  await page.keyboard.press("z");
+  await expect(input).toHaveValue(/^[\d.]+:3000$/);
+  await page.keyboard.press("Shift+Z");
+  await page.keyboard.press("Shift+Z");
+  await page.keyboard.press("Shift+Z");
+  await page.keyboard.press("Shift+Z");
+  await expect(input).toHaveValue("");
+  const before = await page.evaluate(() => window.__hertzscape!.frames());
+  await page.waitForFunction((n) => window.__hertzscape!.frames() > n + 5, before);
+});

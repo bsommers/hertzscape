@@ -176,6 +176,7 @@ pub struct App {
 impl App {
     pub fn new(args: Args) -> (Self, Task<Message>) {
         let palette = args.palette.clone();
+        let zoom = args.zoom;
         let source_input = match &args.session {
             SessionCfg::Local { uri, .. } => uri.clone(),
             SessionCfg::Ws { source, .. } => source.clone().unwrap_or_default(),
@@ -193,7 +194,10 @@ impl App {
             focus: None,
             next_id: 1,
             feeds: HashMap::new(),
-            cfg: data::default_config(),
+            cfg: AnalyzerConfig {
+                zoom,
+                ..data::default_config()
+            },
             paused: false,
             source: None,
             source_input,
@@ -480,10 +484,19 @@ impl App {
                         self.add_view(ViewKind::Constellation);
                         self.focus = focus.or(self.focus);
                     }
+                    // A zoom that does not fit this source would make every later configure fail.
+                    let bad_zoom = self.cfg.zoom.and_then(|z| {
+                        z.validate_for_source(info.sample_rate, info.center_hz, info.complex)
+                            .err()
+                    });
                     self.source = Some(info);
-                    if self.cfg.bands != bands {
+                    if self.cfg.bands != bands || bad_zoom.is_some() {
                         let mut c = self.cfg.clone();
                         c.bands = bands;
+                        if let Some(e) = bad_zoom {
+                            c.zoom = None;
+                            self.notify(format!("zoom off: {e}"));
+                        }
                         self.configure(c, false);
                     }
                 }
@@ -933,6 +946,37 @@ mod tests {
         let (tx, rx) = futures::channel::mpsc::unbounded();
         let _ = app.update(Message::Data(DataEvent::Ready(tx)));
         (app, rx)
+    }
+
+    // cap:zoom
+    #[test]
+    fn x01_zoom_flag_sends_configure() {
+        let args = crate::cli::parse(["--zoom".to_string(), "1k:2k".to_string()]).expect("args");
+        let zoom = args.zoom;
+        let (mut app, _) = App::new(args);
+        let (tx, mut rx) = futures::channel::mpsc::unbounded();
+        let _ = app.update(Message::Data(DataEvent::Ready(tx)));
+        assert!(zoom.is_some());
+        assert!(matches!(&sent(&mut rx)[..], [Command::Configure(c), ..] if c.zoom == zoom));
+    }
+
+    // cap:zoom
+    #[test]
+    fn x01_zoom_outside_source_band_is_dropped() {
+        let args = crate::cli::parse(["--zoom".to_string(), "100M:1k".to_string()]).expect("args");
+        let (mut app, _) = App::new(args);
+        let info = SourceInfo {
+            id: "gen:sine".into(),
+            kind: sa_core::SourceKind::Generator,
+            sample_rate: 48_000.0,
+            center_hz: 0.0,
+            channels: 1,
+            complex: false,
+            seekable: false,
+            duration_s: None,
+        };
+        let _ = app.update(Message::Data(DataEvent::Opened(info, vec![0])));
+        assert_eq!(app.cfg.zoom, None);
     }
 
     fn sent(rx: &mut futures::channel::mpsc::UnboundedReceiver<Command>) -> Vec<Command> {

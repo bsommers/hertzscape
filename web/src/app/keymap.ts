@@ -10,6 +10,7 @@ export type Action =
   | { type: "open" }
   | { type: "seek"; dt: number }
   | { type: "zoom"; factor: number }
+  | { type: "bandZoom"; in: boolean }
   | { type: "record" }
   | { type: "help" };
 
@@ -30,6 +31,7 @@ export const KEY_HELP: [string, string][] = [
   ["w", "cycle window"],
   ["← →", "seek ±5 s (files, server)"],
   ["+ −", "zoom the 3D camera"],
+  ["z Z", "zoom FFT band in / out"],
   ["s", "snapshot PNG"],
   ["o", "open file"],
   ["r", "start / stop recording (.glfs)"],
@@ -72,6 +74,10 @@ export function keyToAction(e: KeyLike): Action | null {
       return { type: "seek", dt: -5 };
     case "ArrowRight":
       return { type: "seek", dt: 5 };
+    case "z":
+      return { type: "bandZoom", in: true };
+    case "Z":
+      return { type: "bandZoom", in: false };
     case "?":
       return { type: "help" };
     case "+":

@@ -2,7 +2,7 @@
 // waterfall / strip / band heatmap, bottom spectrum / scope / constellation / peak table.
 import { getPlugin, ThemeProvider, useTheme, ViewSwitcher, WidgetContainer, type TransformedData } from "lumagrid";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { cycle, stepFftSize, WINDOWS } from "../data/config";
+import { cycle, stepFftSize, steppedZoom, WINDOWS } from "../data/config";
 import type { AskParams, IqParams } from "../data/sources";
 import { useHertzscapeStream } from "../data/useHertzscapeStream";
 import { liveData, type NeonConfig } from "../plugins/common";
@@ -210,6 +210,13 @@ export function App() {
         case "zoom":
           store.zoom = Math.min(Math.max(store.zoom * a.factor, 0.4), 2.5);
           break;
+        case "bandZoom": {
+          const s = store.primary();
+          if (!s) break;
+          const zoom = steppedZoom(hs.settings.zoom, s.info, s.peaks[0]?.hz ?? null, a.in);
+          if (zoom !== hs.settings.zoom) hs.setSettings({ ...hs.settings, zoom });
+          break;
+        }
         case "record":
           recording.toggle();
           break;

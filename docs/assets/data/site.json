@@ -10,9 +10,9 @@
     "views": 7,
     "sources": 10,
     "cli": 7,
-    "shortcuts": 12,
+    "shortcuts": 13,
     "crates": 11,
-    "rustTests": 332
+    "rustTests": 334
   },
   "surfaces": [
     "CLI",
@@ -68,10 +68,10 @@
       "surfaces": {
         "CLI": "--zoom CENTER:SPAN",
         "REST/WS": "configure zoom",
-        "Web": "Zoom input",
-        "Rust client": "z/Z, ±peak",
+        "Web": "Zoom input, z/Z",
+        "Rust client": "--zoom, z/Z, ±peak",
         "GPUI": "--zoom, z/Z",
-        "Keyboard": "z in / Z out (native)"
+        "Keyboard": "z in / Z out"
       }
     },
     {
@@ -220,6 +220,11 @@
     {
       "key": "+ −",
       "action": "zoom the 3D camera",
+      "surfaces": "web, Electron"
+    },
+    {
+      "key": "z Z",
+      "action": "zoom FFT band in / out",
       "surfaces": "web, Electron"
     },
     {

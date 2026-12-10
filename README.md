@@ -99,7 +99,7 @@ On Ubuntu 23.10+ `npm start` first checks that Chromium's sandbox can start. If 
 
 ## Keyboard
 
-`1`-`7` pick a view · `m` add a mesh · `x` remove · `space` pause · `←/→` seek · `[ ]` FFT size · `w` window · `z`/`Z` zoom (native) · `s` snapshot · `r` record · `o` open
+`1`-`7` pick a view · `m` add a mesh · `x` remove · `space` pause · `←/→` seek · `[ ]` FFT size · `w` window · `z`/`Z` zoom · `s` snapshot · `r` record · `o` open
 
 ## Testing
 

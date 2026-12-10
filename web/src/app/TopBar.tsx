@@ -1,5 +1,5 @@
 // Top bar: wordmark, source picker (Demo / Mic / File / Server URL), analysis settings, actions.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AVERAGING, FFT_SIZES, PALETTES, WINDOWS, parseZoom, type AveragingName, type PaletteName, type WindowName } from "../data/config";
 import type { HertzscapeStream } from "../data/useHertzscapeStream";
 import type { RecordMode } from "./useRecording";
@@ -11,6 +11,8 @@ const AVG_LABEL: Record<string, string> = { exponential: "Exp α .35", none: "No
 /** Zoom FFT band "CENTER:SPAN" (e.g. 10k:1k); applied on Enter/blur, empty = full band (T14). */
 function ZoomInput(p: { value: string; onApply: (zoom: string) => void }) {
   const [text, setText] = useState(p.value);
+  // Follow z / Z, so a later blur does not re-apply stale text.
+  useEffect(() => setText(p.value), [p.value]);
   const valid = parseZoom(text) !== undefined;
   const apply = () => {
     if (valid && text.trim() !== p.value) p.onApply(text.trim());

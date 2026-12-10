@@ -55,6 +55,35 @@ export function parseZoom(s: string): Zoom | null | undefined {
   return { center_hz, span_hz };
 }
 
+/** Mirrors sa_core::limits::MAX_ZOOM_DECIMATION. */
+const MAX_ZOOM_DECIMATION = 2 ** 24;
+
+/**
+ * Keyboard zoom (`z` in, `Z` out) on the settings text; mirrors sa_core::Zoom::stepped. In from the
+ * full band starts at fs/8 on `focusHz` (band middle when null), then halves the span keeping the
+ * centre; out doubles it and returns "" (full band) once it would reach fs. A step the source
+ * cannot take leaves `current` unchanged.
+ */
+export function steppedZoom(current: string, src: { sampleRate: number; centerHz: number; complex: boolean }, focusHz: number | null, zoomIn: boolean): string {
+  const fs = src.sampleRate;
+  if (!(Number.isFinite(fs) && fs > 0)) return current;
+  const [lo, hi] = src.complex ? [src.centerHz - fs / 2, src.centerHz + fs / 2] : [0, fs / 2];
+  const z = parseZoom(current) ?? null;
+  let next: Zoom;
+  if (!z) {
+    if (!zoomIn) return "";
+    const focus = focusHz !== null && Number.isFinite(focusHz) ? focusHz : (lo + hi) / 2;
+    next = { center_hz: Math.min(Math.max(focus, lo), hi), span_hz: fs / 8 };
+  } else if (zoomIn) {
+    next = { center_hz: z.center_hz, span_hz: z.span_hz / 2 };
+  } else {
+    if (z.span_hz * 2 >= fs) return "";
+    next = { center_hz: z.center_hz, span_hz: z.span_hz * 2 };
+  }
+  const fits = next.span_hz <= fs && fs / next.span_hz <= MAX_ZOOM_DECIMATION && next.center_hz >= lo && next.center_hz <= hi;
+  return fits ? `${next.center_hz}:${next.span_hz}` : current;
+}
+
 export function averagingConfig(a: AveragingName): Averaging {
   switch (a) {
     case "none":

@@ -1,6 +1,7 @@
 //! Command-line arguments (hand-rolled: a handful of flags, no extra dependency).
 
 use crate::data::SessionCfg;
+use sa_core::Zoom;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -11,6 +12,8 @@ pub struct Args {
     pub frames: u64,
     pub headless_check: bool,
     pub palette: String,
+    /// Zoom FFT band at start (`--zoom CENTER:SPAN`); `z` / `Z` step it at run time.
+    pub zoom: Option<Zoom>,
     /// Save a window screenshot to this path after `screenshot_after`, then exit.
     pub screenshot: Option<PathBuf>,
     pub screenshot_after: Duration,
@@ -27,6 +30,7 @@ pub fn usage() -> String {
          --token T             shared token for non-loopback servers\n  \
          --source URI          source to open (e.g. gen:multitone, file:/x.wav, rtl_tcp:host:1234)\n  \
          --palette NAME        tron-ice | tron-ember | synthwave\n  \
+         --zoom CENTER:SPAN    zoom FFT band in Hz, k/M suffixes (e.g. 1k:2k); keys z / Z\n  \
          --frames N            stop after N spectrum frames (with --headless-check)\n  \
          --headless-check      run data path + view models without a window, exit 0 on success\n  \
          --screenshot PATH     save a PNG of the window after --screenshot-after secs, then exit\n  \
@@ -52,6 +56,7 @@ pub fn parse<I: IntoIterator<Item = String>>(it: I) -> Result<Args, String> {
     let mut frames = 0;
     let mut headless_check = false;
     let mut palette = "tron-ice".to_string();
+    let mut zoom = None;
     let mut screenshot = None;
     let mut screenshot_after = Duration::from_secs(6);
     let mut exit_after = None;
@@ -72,6 +77,10 @@ pub fn parse<I: IntoIterator<Item = String>>(it: I) -> Result<Args, String> {
             "--token" => token = Some(val("--token")?),
             "--source" => source = Some(val("--source")?),
             "--palette" => palette = val("--palette")?,
+            "--zoom" => {
+                let v = val("--zoom")?;
+                zoom = Some(Zoom::parse(&v).map_err(|e| format!("--zoom {v}: {e}"))?);
+            }
             "--frames" => {
                 let v = val("--frames")?;
                 frames = v.parse().map_err(|_| format!("bad --frames {v:?}"))?;
@@ -106,6 +115,7 @@ pub fn parse<I: IntoIterator<Item = String>>(it: I) -> Result<Args, String> {
         frames,
         headless_check,
         palette,
+        zoom,
         screenshot,
         screenshot_after,
         exit_after,
@@ -153,6 +163,18 @@ mod tests {
         assert!(p("--frames x").is_err());
         assert!(p("--bogus").is_err());
         assert!(p("--exit-after -1").is_err());
+        // cap:zoom
+        assert_eq!(p("").unwrap().zoom, None);
+        assert_eq!(
+            p("--zoom 10k:1k").unwrap().zoom,
+            Some(Zoom {
+                center_hz: 10_000.0,
+                span_hz: 1_000.0
+            })
+        );
+        assert!(p("--zoom=1k:0").is_err());
+        assert!(p("--zoom 1k").is_err());
+        assert!(p("--zoom").is_err());
         assert_eq!(
             p("--exit-after 2.5").unwrap().exit_after,
             Some(Duration::from_millis(2500))

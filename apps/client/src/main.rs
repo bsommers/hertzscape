@@ -84,7 +84,10 @@ fn headless_check(args: &cli::Args) -> Result<String, String> {
             match ev {
                 data::DataEvent::Ready(tx) => {
                     // Same first command the GUI sends: the client's analyzer config.
-                    let _ = tx.unbounded_send(data::Command::Configure(data::default_config()));
+                    let _ = tx.unbounded_send(data::Command::Configure(sa_core::AnalyzerConfig {
+                        zoom: args.zoom,
+                        ..data::default_config()
+                    }));
                     cmd = Some(tx);
                 }
                 data::DataEvent::Opened(_, ids) => {

@@ -90,3 +90,10 @@ The orchestrator verifies each agent's report itself (tests on the build host, o
 - State: main == github/main at the v0.1.4 checkpoint commit; tags v0.1.0..v0.1.4 pushed; nothing uncommitted.
 - Release recipe: bump versions (Cargo.toml, electron/web package.json, docs/assets/data/site.json, docs/index.html), `cargo update -w`, refresh both lockfiles, rebuild web + `node scripts/build_pages.mjs`, `scripts/verify.sh`, commit, annotated tag, push; build the Linux packages locally (`cargo build --release -p hertzscape`, `cd electron && npm run dist`); `gh release create` with deb, AppImage and SHA256SUMS; then `gh workflow run release-desktop.yml -f tag=vX.Y.Z` for macOS and Windows.
 - Open ideas (none started): real-hardware test of the macOS and Windows apps; macOS notarization and Windows signing (need certificates); `scripts/verify.sh --full` (bench, SDR soak, fuzz) never run; web zoom key; Iced `--zoom` flag.
+
+## Resume here (2026-12-09, uncommitted)
+- Added `scripts/stress.sh`, `scripts/fuzz.sh`, `fuzz/` (6 cargo-fuzz targets); `verify.sh --full` now fails if either script is missing.
+- Fixed FLAC unbounded allocation (symphonia 0.5.5 comment/picture lengths, incl. base64 picture in a comment): new `crates/sa-ingest/src/flac.rs` presents unused metadata blocks as padding. Tests `crates/sa-ingest/tests/flac_alloc.rs`.
+- Green: fmt, clippy and workspace tests (excluding `hertzscape-gpui`), all 6 fuzz targets 60 s (`audio_file` also 300 s), stress (20 iterations), T-01 soak (before the FLAC fix), benches.
+- Next: commit when asked; v0.1.4 as released still has the FLAC bug, so consider v0.1.5 (release recipe above).
+- Local gaps: `hertzscape-gpui` does not link (missing libxkbcommon-x11), so a plain `verify.sh` fails here; `tests/stress/sdr_soak.sh` reuses an existing debug binary and can test a stale build.

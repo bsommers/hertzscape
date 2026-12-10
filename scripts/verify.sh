@@ -53,8 +53,8 @@ tier system-install bash -c 'd=$(mktemp -d -p "$CARGO_TARGET_DIR") && scripts/in
 
 if [[ "$MODE" == full ]]; then
   tier perf cargo bench --workspace --quiet
-  [[ -x scripts/stress.sh ]] && tier stress scripts/stress.sh
-  [[ -x scripts/fuzz.sh ]] && tier fuzz scripts/fuzz.sh 60
+  tier stress scripts/stress.sh
+  tier fuzz scripts/fuzz.sh 60
   tier stress-sdr env SOAK_SECONDS="${SOAK_SECONDS:-600}" tests/stress/sdr_soak.sh
 fi
 [[ $FAIL == 0 ]] && echo "VERIFY: PASS ($MODE)" || echo "VERIFY: FAIL ($MODE)"

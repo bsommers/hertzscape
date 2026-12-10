@@ -21,6 +21,7 @@
 
 pub mod csv;
 pub mod file;
+mod flac;
 pub mod generator;
 pub mod net;
 pub mod raw;

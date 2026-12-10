@@ -15,7 +15,7 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use symphonia::core::units::Time;
 
-use crate::{MAX_BLOCK_SAMPLES, MAX_CHANNELS, t0_ns, wav};
+use crate::{MAX_BLOCK_SAMPLES, MAX_CHANNELS, flac, t0_ns, wav};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Container {
@@ -82,7 +82,7 @@ impl FileSource {
         if kind == Container::Wav {
             wav::validate(&mut f, len)?;
         }
-        Self::from_media(Box::new(f), kind, format!("file:{}", path.display()))
+        Self::from_media(Box::new(f), len, kind, format!("file:{}", path.display()))
     }
 
     /// Decodes an in-memory WAV/FLAC image (used by fuzz/property tests and uploads).
@@ -94,16 +94,20 @@ impl FileSource {
         if kind == Container::Wav {
             wav::validate(&mut c, len)?;
         }
-        Self::from_media(Box::new(c), kind, "file:<memory>".into())
+        Self::from_media(Box::new(c), len, kind, "file:<memory>".into())
     }
 
     fn from_media(
         src: Box<dyn MediaSource>,
+        len: u64,
         kind: Container,
         id: String,
     ) -> Result<Self, SourceError> {
         guarded(move || {
-            let mut src = src;
+            let mut src: Box<dyn MediaSource> = match kind {
+                Container::Wav => src,
+                Container::Flac => Box::new(flac::Sanitized::new(src, len)?),
+            };
             src.seek(std::io::SeekFrom::Start(0))?;
             let mss = MediaSourceStream::new(src, Default::default());
             let mut hint = Hint::new();

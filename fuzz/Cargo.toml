@@ -1,0 +1,60 @@
+[package]
+name = "hertzscape-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+# A workspace of its own: needs nightly, so it stays out of `cargo build --workspace`.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+sa-core = { path = "../crates/sa-core" }
+sa-ingest = { path = "../crates/sa-ingest" }
+sa-proto = { path = "../crates/sa-proto" }
+
+[[bin]]
+name = "frame_decode"
+path = "fuzz_targets/frame_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "control_msg"
+path = "fuzz_targets/control_msg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_file"
+path = "fuzz_targets/audio_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sigmf_meta"
+path = "fuzz_targets/sigmf_meta.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csv"
+path = "fuzz_targets/csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "strings"
+path = "fuzz_targets/strings.rs"
+test = false
+doc = false
+bench = false
